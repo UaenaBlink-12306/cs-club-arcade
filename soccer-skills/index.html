@@ -955,7 +955,7 @@ function kickBallState(p,target,power,loft,restart,shot){
     speed=Math.max(speed,190+120*power);
   }
   return {owner:null,x:restart?restart.x:p.x+dx/len*10,y:restart?restart.y:p.y+dy/len*10,z:throwing?30:0,
-    vx:dx/len*speed,vy:dy/len*speed,vz:throwing?85+60*power:loft&&restart?.type!=='Penalty Kick'?185+90*power:0,lastTouch:p.team,lock:shot?0:.04};
+    vx:dx/len*speed,vy:dy/len*speed,vz:throwing?85+60*power:shot&&Number.isFinite(target.shotHeight)?[0,185+90*power,235+110*power][Math.round(clamp(target.shotHeight,0,2))]:loft&&restart?.type!=='Penalty Kick'?185+90*power:0,lastTouch:p.team,lock:shot?0:.04};
 }
 function advanceFreeBall(b,dt){
   const old={x:b.x,y:b.y,z:b.z};
@@ -1416,7 +1416,7 @@ class SoccerMatch {
     if(this.phase!=='playing'||!p||!target||this.ball.owner!==p.id||this.pendingKick)return false;
     if(this.inShootout()){
       if(this.penalties.stage!=='aim'||p.id!==this.penalties.taker)return false;
-      target={x:target.x,y:target.y,shot:true};loft=false;
+      target={x:target.x,y:target.y,shot:true,...(Number.isFinite(target.shotHeight)?{shotHeight:target.shotHeight}:{})};loft=false;
     }
     const dx=target.x-p.x,dy=target.y-p.y;
     if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)<5)return false;
@@ -1424,7 +1424,7 @@ class SoccerMatch {
     if(this.restartGuard?.type==='Throw-in'&&(target.y-this.restartGuard.y)*(this.restartGuard.y===FIELD.top?1:-1)<=1)return false;
     const shot=!target.pass&&!(Number.isInteger(target.id)&&target.team===p.team)&&(target.shot===true||Math.abs(target.x-this.goalX(p.team))<90&&Math.abs(target.y-FIELD.cy)<110);
     const duration=shot?.14:.075;
-    this.pendingKick={id:this.strikeSequence=(this.strikeSequence||0)+1,possession:this.possessionSerial,player:p.id,shot,target:{x:target.x,y:target.y,shot:target.shot===true,receiverId:Number.isInteger(target.receiverId)?target.receiverId:Number.isInteger(target.id)&&target.team===p.team?target.id:null,pass:target.pass===true||(Number.isInteger(target.id)&&target.team===p.team)},power:clamp(power,.15,1),loft,remaining:duration,duration,started:this.elapsed,fromGait:p.gaitSpeed??p.speed,fromBallAngle:Math.atan2(this.ball.y-p.y,this.ball.x-p.x),fromBallRadius:distance(p,this.ball),fromAngle:p.visualAngle??p.angle};
+    this.pendingKick={id:this.strikeSequence=(this.strikeSequence||0)+1,possession:this.possessionSerial,player:p.id,shot,target:{x:target.x,y:target.y,shot:target.shot===true,...(shot&&Number.isFinite(target.shotHeight)?{shotHeight:target.shotHeight}:{}),receiverId:Number.isInteger(target.receiverId)?target.receiverId:Number.isInteger(target.id)&&target.team===p.team?target.id:null,pass:target.pass===true||(Number.isInteger(target.id)&&target.team===p.team)},power:clamp(power,.15,1),loft,remaining:duration,duration,started:this.elapsed,fromGait:p.gaitSpeed??p.speed,fromBallAngle:Math.atan2(this.ball.y-p.y,this.ball.x-p.x),fromBallRadius:distance(p,this.ball),fromAngle:p.visualAngle??p.angle};
     p.angle=Math.atan2(dy,dx);p.speed=0;
     return true;
   }
@@ -2297,7 +2297,7 @@ function updateControlHint(){
   }
   if(match?.penalties&&view!=='full'){
     const defending=match.penalties.turn===1;
-    const instructions=defending?'Shootout: move your goalkeeper along the goal line with a held drag or WASD / arrow keys. The opponent shoots after a short preparation.':'Shootout: hold and drag toward the goal, then release to shoot. WASD / arrow keys adjust aim across the goal; Space or E shoots. A new player takes each kick. Escape pauses.';
+    const instructions=defending?'Shootout: move your goalkeeper along the goal line with a held drag or WASD / arrow keys. The opponent shoots after a short preparation.':'Shootout: hold and drag toward the goal, then release to shoot. WASD / arrow keys adjust aim across the goal; Space or E shoots. While holding a mouse-aimed shot, wheel up/down selects Low, Mid or High launch height without changing drag aim or power. Height resets each gesture. High shots can go over the bar: check the forecast before releasing. Touch and keyboard keep their defaults. A new player takes each kick. Escape pauses.';
     const edgeHelp=' A YOU edge arrow points to your off-screen player. Scoreboard swatches identify team kits.';
     updateCanvasInstructions('Soccer pitch — penalty shootout',instructions+edgeHelp);
     $('#hint').textContent=defending?'SHOOTOUT · Drag / arrows: move keeper · Escape: pause':'SHOOTOUT · Drag + release: shoot · Arrows: aim · Space: shoot';
@@ -2310,7 +2310,7 @@ function updateControlHint(){
     return;
   }
   updateCanvasInstructions(mode==='practice'?'Soccer pitch — untimed practice':'Soccer pitch — single-player cup',
-    'At kick-off, aim and release to kick the stationary ball into play. During play: Hold and drag to run; drag farther for more power, then release to kick. Near goal, aim toward a corner of the net to shoot; the SHOT/PASS power preview shows your action. If the net is off-screen, aim between the two GOAL AIM post markers; green marks a clear goal-mouth direction; amber warns of a wide, high or tight-margin path. The dashed shot forecast and goal-plane marker show height and whole-ball clearance if no player blocks it. After possession changes, keep holding to run and drag afresh to aim a new kick. WASD or arrow keys move. E auto-selects a teammate and passes; Space shoots toward goal centre. These keyboard shortcuts do not use pointer aim. Hold Shift with E or a pointer pass release to loft an open-play pass; ordinary passes stay low. Reachable descending crosses are headed toward goal nearby, cushioned elsewhere, or cleared by defenders. Tab switches defender while opponents have possession or the ball is loose. At kick contact, control moves to the receiver or chasing teammate while the kicker follows through. Escape pauses. The outlined arrow marks your controlled player; the filled ground ring marks possession. A YOU edge arrow points to your off-screen player. Scoreboard swatches identify team kits.');
+    'At kick-off, aim and release to kick the stationary ball into play. During play: Hold and drag to run; drag farther for more power, then release to kick. Near goal, aim toward a corner of the net to shoot; the SHOT/PASS power preview shows your action. While holding a mouse-aimed shot, wheel up raises launch height from Low to Mid to High; wheel down lowers it. Drag direction and distance still set aim and power. The preview shows your selected launch height and predicted goal clearance. High shots can go over the bar, especially at full power; check the forecast before releasing. Height resets to Low for every new gesture or possession; touch and keyboard keep their defaults. If the net is off-screen, aim between the two GOAL AIM post markers; green marks a clear goal-mouth direction; amber warns of a wide, high or tight-margin path. The dashed shot forecast and goal-plane marker show height and whole-ball clearance if no player blocks it. After possession changes, keep holding to run and drag afresh to aim a new kick. WASD or arrow keys move. E auto-selects a teammate and passes; Space shoots toward goal centre. These keyboard shortcuts do not use pointer aim. Hold Shift with E or a pointer pass release to loft an open-play pass; ordinary passes stay low. Reachable descending crosses are headed toward goal nearby, cushioned elsewhere, or cleared by defenders. Tab switches defender while opponents have possession or the ball is loose. At kick contact, control moves to the receiver or chasing teammate while the kicker follows through. Escape pauses. The outlined arrow marks your controlled player; the filled ground ring marks possession. A YOU edge arrow points to your off-screen player. Scoreboard swatches identify team kits.');
   const touch=touchControls||!!window.matchMedia?.('(pointer: coarse)').matches||!!window.navigator?.maxTouchPoints;
   $('#hint').textContent=touch?'Hold + drag to run · Release to pass or shoot · Tap a teammate to select':'Hold + drag to run · Release to kick · WASD / arrows · Space: shoot · E: pass';
 }
@@ -2410,8 +2410,8 @@ function updateTrophy(){
 
 function updatePauseControls(){
   const shoot=!!match?.penalties;
-  const rows=shoot?[['Aim your kick','Drag toward goal or use arrows / WASD'],['Shoot','Release the drag · Space / E'],['Move your keeper','Hold a drag along the goal · Arrows / WASD'],['Pause / resume','Escape']]:
-    [['Move','Pointer: hold + drag<br>Keyboard: WASD / arrows'],['Pass','Pointer: aim at a teammate + release<br>E: auto-select a teammate and pass'],['Shoot','Pointer: aim toward goal + release<br>Space: shoot toward goal centre'],['Switch defender','Tab: switch while defending or chasing a loose ball'],['After a kick','At ball contact, control moves to the receiver or chasing teammate. The kicker finishes following through.'],['Find your player','YOU edge arrow · Scoreboard kit swatches'],['Pause / resume','Escape']];
+  const rows=shoot?[['Aim your kick','Drag toward goal or use arrows / WASD'],['Shoot','Release the drag · Space / E<br>Mouse wheel while aiming: Low / Mid / High'],['Move your keeper','Hold a drag along the goal · Arrows / WASD'],['Pause / resume','Escape']]:
+    [['Move','Pointer: hold + drag<br>Keyboard: WASD / arrows'],['Pass','Pointer: aim at a teammate + release<br>E: auto-select a teammate and pass'],['Shoot','Pointer: aim toward goal + release<br>While aiming: mouse wheel up/down selects Low / Mid / High<br>Space: shoot toward goal centre'],['Switch defender','Tab: switch while defending or chasing a loose ball'],['After a kick','At ball contact, control moves to the receiver or chasing teammate. The kicker finishes following through.'],['Find your player','YOU edge arrow · Scoreboard kit swatches'],['Pause / resume','Escape']];
   $('#coreControls').innerHTML=rows.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>').join('');
   $('#coreControls').classList.toggle('hidden',mode==='local');
   $('#advancedControls').classList.toggle('hidden',mode==='local');
@@ -2466,7 +2466,7 @@ function updateContextCues(){
   else if(p.turn===1){
     const left=Math.max(0,p.decision.shot.prepare-(match.owner?.held||0));
     action='Move keeper now · Shot in '+Math.ceil(left)+'s';progress=1-left/p.decision.shot.prepare;
-  }else action='Aim, then release · Space also shoots';
+  }else action=touchControls?'Aim, then release · Space also shoots':'Aim, then release · Mouse wheel: height · Space also shoots';
   if($('#shootoutAction').textContent!==action)$('#shootoutAction').textContent=action;
   $('#shootoutPrep').style.width=(progress*100)+'%';
   const key=match.home.code+match.away.code+JSON.stringify(p.history.map(k=>[k.team,k.outcome]));
@@ -2676,7 +2676,7 @@ canvas.addEventListener('pointerdown',event=>{
     const candidate=match.nearest(0,q);if(distance(candidate,q)<40)match.selectPlayer(0,candidate.id,true);
   }
   const rect=canvas.getBoundingClientRect();
-  drag={bounds:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},id:event.pointerId,player:match.active,possession:match.possessionSerial,nearPlayer:distance(match.players[match.active],q)<=30,start:screen,last:screen,screenDx:0,screenDy:0,moveDx:0,moveDy:0,armed:true,dx:0,dy:0};
+  drag={bounds:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},id:event.pointerId,pointerType:event.pointerType||'mouse',shotHeight:0,wheelDelta:0,player:match.active,possession:match.possessionSerial,nearPlayer:distance(match.players[match.active],q)<=30,start:screen,last:screen,screenDx:0,screenDy:0,moveDx:0,moveDy:0,armed:true,dx:0,dy:0};
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove',event=>{
@@ -2731,8 +2731,26 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy){
   }
   if(!shot&&!explicit&&receiver)target={x:receiver.q.x,y:receiver.q.y,pass:true,receiverId:receiver.q.id};
   if(match.inShootout()&&p.id===match.penalties.taker&&(target.x-p.x)*match.direction(p.team)>0){shot=true;target={x:target.x,y:target.y};}
-  return {target:{...target,shot,pass:!shot},power,shot,len,screenLength,loft:!shot&&keys.has('shift')&&!match.setPiece};
+  return {target:{...target,shot,pass:!shot,...(shot&&aim.pointerType==='mouse'?{shotHeight:aim.shotHeight||0}:{})},power,shot,len,screenLength,loft:!shot&&keys.has('shift')&&!match.setPiece};
 }
+// Height belongs to this mouse gesture, never to the team's next shot or pass.
+// Accumulate fine wheel/trackpad deltas; leave browser scrolling/zoom alone unless
+// the user is actively aiming an owned shot. Aim and power remain drag-controlled.
+canvas.addEventListener('wheel',event=>{
+  if(event.ctrlKey||event.metaKey||!drag||drag.pointerType!=='mouse'||mode==='local')return;
+  updateDrag();
+  if(!drag?.armed||match?.phase!=='playing'||match.pendingKick||match.ball.owner!==drag.player)return;
+  const intent=pointerAim(drag);
+  if(!intent.shot||intent.screenLength<12||!Number.isFinite(event.deltaY)||event.deltaY===0)return;
+  event.preventDefault();
+  const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?120:1);
+  if(Math.sign(delta)!==Math.sign(drag.wheelDelta))drag.wheelDelta=0;
+  drag.wheelDelta+=delta;
+  if(Math.abs(drag.wheelDelta)>=40){
+    drag.shotHeight=clamp(drag.shotHeight-Math.sign(drag.wheelDelta),0,2);
+    drag.wheelDelta=0;
+  }
+},{passive:false});
 function releaseDrag(event,cancel=false){
   if(!drag||event.pointerId!==drag.id)return;
   if(cancel){cancelDrag();return;}
@@ -2761,7 +2779,7 @@ function updateDrag(){
     // Keep physical capture and the held running direction, but discard old kick intent.
     // A fresh drag from the last pointer position arms a new kick for this possession.
     drag.player=match.active;drag.possession=match.possessionSerial;
-    drag.start={...drag.last};drag.nearPlayer=distance(match.players[drag.player],camera.unproject(drag.last.x,drag.last.y))<=30;drag.screenDx=0;drag.screenDy=0;drag.armed=false;
+    drag.start={...drag.last};drag.nearPlayer=distance(match.players[drag.player],camera.unproject(drag.last.x,drag.last.y))<=30;drag.screenDx=0;drag.screenDy=0;drag.armed=false;drag.shotHeight=0;drag.wheelDelta=0;
   }
   const v=camera.vector(match.players[drag.player],drag.moveDx,drag.moveDy);
   drag.dx=v.x;drag.dy=v.y;
@@ -3593,19 +3611,20 @@ function drawShotForecast(prediction){
   }
   ctx.restore();
 }
-function playerAimLayout(p,withForecast){
+function playerAimLayout(p,withForecast,wide=false){
   const unit=W/canvas.getBoundingClientRect().width,arrow=camera.project(p.x,p.y,28);
-  const half=(withForecast?66:46)*unit,bottom=(withForecast?26:8)*unit;
+  const half=(withForecast?66:wide?63:46)*unit,bottom=(withForecast?26:8)*unit;
   const top=arrow.y-2.4*arrow.scale-8*unit;
   return placeAimPanel({x:arrow.x,y:top-bottom},half*2,15*unit,bottom);
 }
 
 function drawPlayerAimHUD(p,intent,forecast){
-  const prediction=intent.shot?forecast:null,receiver=match.players[intent.target.receiverId],caption=prediction?prediction.label+' · IF CLEAR':receiver?'PASS TO #'+(receiver.slot+1):null;
-  const panel=playerAimLayout(p,!!caption),{x,y,unit}=panel,width=(intent.controlLabel?116:72)*unit;
+  const height=intent.shot&&Number.isFinite(intent.target.shotHeight)?['LOW','MID','HIGH'][intent.target.shotHeight]:null;
+  const prediction=intent.shot?forecast:null,receiver=match.players[intent.target.receiverId],caption=prediction?(prediction.label==='HIGH'?'OVER BAR':prediction.label)+' · IF CLEAR':receiver?'PASS TO #'+(receiver.slot+1):null;
+  const panel=playerAimLayout(p,!!caption,!!height||!!intent.controlLabel),{x,y,unit}=panel,width=(intent.controlLabel||height?116:72)*unit;
   aimPanelRects.push({...panel.rect,hard:true});
   ctx.fillStyle='#102c22';ctx.fillRect(x-width/2-5*unit,y-15*unit,width+10*unit,23*unit);
-  label(intent.controlLabel||((intent.shot?'SHOT':intent.loft?'LOFT':'PASS')+' '+Math.round(intent.power*100)+'%'),x,y-3*unit,(intent.controlLabel?10:11)*unit,'#d8ffec');
+  label(intent.controlLabel||((intent.shot?'SHOT':intent.loft?'LOFT':'PASS')+' '+Math.round(intent.power*100)+'%'+(height?' · '+height:'')),x,y-3*unit,(intent.controlLabel||height?10:11)*unit,'#d8ffec');
   ctx.fillStyle='#2d655a';ctx.fillRect(x-width/2,y+3*unit,width,3*unit);
   ctx.fillStyle='#43e8dd';ctx.fillRect(x-width/2,y+3*unit,width*intent.power,3*unit);
   if(caption){

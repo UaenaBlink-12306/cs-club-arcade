@@ -3156,7 +3156,7 @@ test('opponent shooter commits before keeper input and retains target power and 
    m.penalties.turn=1;m.penalties.stage='result';m.prepareShootoutKick();
    const decision=m.penalties.decision,copy=JSON.stringify(decision);
    assert.ok(Object.isFrozen(decision)&&Object.isFrozen(decision.shot)&&Object.isFrozen(decision.keeper));
-   decision.shot.y+=100;decision.shot.power=0;
+   assert.throws(()=>{decision.shot.y+=100;},TypeError);assert.throws(()=>{decision.shot.power=0;},TypeError);
    assert.equal(JSON.stringify(decision),copy);
    for(let frame=0;frame<hz*3&&m.penalties.stage==='aim';frame++){
     const dy=variant|| (frame/hz<1.55?-1:1);
@@ -5638,7 +5638,7 @@ test('local aim labels fit the existing narrow panel and exclude throw-in replay
  m.phase='playing';m.setPiece='Throw-in';assert.equal(h.app.localShotPreview(),null);
  const markup=html.match(/<p id="localPauseHelp"[^>]*>([\s\S]*?)<\/p>/)[1];
  assert.ok(markup.includes('Movement still runs your player'));assert.ok(markup.includes('shot locks on key press'));
- assert.ok(/width=\(intent.controlLabel\?116:72\)\*unit/.test(html),'placement label uses the existing larger safe panel width');
+ assert.ok(/width=\(intent.controlLabel\|\|height\?116:72\)\*unit/.test(html),'placement label uses the existing larger safe panel width');
 });
 
 test('normal local input previews and locks placed shots for P1 kickoff and P2 after a real keeper catch',()=>{
@@ -7495,5 +7495,146 @@ test('heading pose reaches toward an incoming ball on either side without changi
   assert.ok((head[0]-p.x)*side>1,'lean toward contact rather than away');
   assert.ok(Math.hypot(head[0]-b.x,head[1]-b.y,head[2]-(b.z*.65+1.5))<3.5);
   assert.equal(JSON.stringify({q,b}),before);
+ }
+});
+
+function mouseHeightAim(type='mouse'){
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();h.tick(100);
+ const m=h.app.match,c=h.elements.get('game'),p=m.owner;
+ const start=h.app.camera.project(p.x,p.y),end=h.app.camera.project(m.goalX(0),FIELD.cy);
+ c.handlers.pointerdown(pointerEvent(h,start.x,start.y,31,type));
+ c.handlers.pointermove(pointerEvent(h,end.x,end.y,31,type));
+ assert.equal(h.app.pointerAim(h.app.drag).shot,true);
+ return {h,m,c,p,start,end};
+}
+function heightWheel(c,deltaY=-100,extra={}){
+ const event={deltaY,deltaMode:0,preventDefault(){this.prevented=true;},...extra};
+ c.handlers.wheel(event);return !!event.prevented;
+}
+test('mouse shot wheel changes only elevation at identical drag aim/power and locks it through contact',()=>{
+ const launches=[];
+ for(const height of [0,1,2]){
+  const {h,m,c,end}=mouseHeightAim(),before=h.app.pointerAim(h.app.drag);
+  for(let i=0;i<height;i++)assert.equal(heightWheel(c),true);
+  const intent=h.app.pointerAim(h.app.drag);
+  assert.equal(intent.target.shotHeight,height);assert.equal(intent.power,before.power);
+  assert.equal(intent.target.x,before.target.x);assert.equal(intent.target.y,before.target.y);
+  h.app.render(0);assert.ok(h.draws.some(d=>d.method==='fillText'&&d.args[0].includes('SHOT')&&d.args[0].includes(['LOW','MID','HIGH'][height])));
+  const preview=h.app.shotForecast();assert.ok(preview.points.some(b=>height===0?b.z===0:b.z>20));
+  c.handlers.pointerup(pointerEvent(h,end.x,end.y));
+  assert.equal(m.pendingKick.target.shotHeight,height);assert.equal(h.app.drag,null);
+  assert.equal(heightWheel(c),false);advanceToContact(m);
+  launches.push({...m.ball});assert.equal(m.shots[0],1);
+ }
+ assert.equal(launches[0].vz,0);assert.ok(launches[1].vz>0);assert.ok(launches[2].vz>launches[1].vz);
+ for(const b of launches.slice(1)){assert.equal(b.vx,launches[0].vx);assert.equal(b.vy,launches[0].vy);}
+});
+test('mouse shot wheel respects fine deltas, direction changes, bounds and browser zoom',()=>{
+ const {h,c}=mouseHeightAim();
+ assert.equal(heightWheel(c,-100,{ctrlKey:true}),false);assert.equal(heightWheel(c,-100,{metaKey:true}),false);
+ for(let i=0;i<3;i++)heightWheel(c,-10);assert.equal(h.app.drag.shotHeight,0);
+ heightWheel(c,-10);assert.equal(h.app.drag.shotHeight,1);
+ heightWheel(c,-3,{deltaMode:1});assert.equal(h.app.drag.shotHeight,2);
+ heightWheel(c,-100);assert.equal(h.app.drag.shotHeight,2);
+ heightWheel(c,1,{deltaMode:2});assert.equal(h.app.drag.shotHeight,1);
+ heightWheel(c,100);heightWheel(c,100);assert.equal(h.app.drag.shotHeight,0);
+ assert.equal(heightWheel(c,NaN),false);assert.equal(heightWheel(c,0),false);
+});
+test('shot height clears on new gesture, cancellation, pause, resize and possession recovery',()=>{
+ for(const action of ['release','cancel','pause','resize','turnover']){
+  const {h,m,c,p,start,end}=mouseHeightAim();heightWheel(c);heightWheel(c);
+  if(action==='turnover'){
+   m.giveBall(m.players[20]);h.app.input();m.giveBall(p);h.app.input();
+   assert.equal(h.app.drag.shotHeight,0);assert.equal(h.app.drag.armed,false);
+   c.handlers.pointerup(pointerEvent(h,end.x,end.y));assert.equal(m.pendingKick,null);continue;
+  }
+  if(action==='release'){c.handlers.pointerup(pointerEvent(h,end.x,end.y));m.giveBall(p);}
+  if(action==='cancel')c.handlers.pointercancel(pointerEvent(h,end.x,end.y));
+  if(action==='pause'){h.click('menuBtn');h.click('resumePause');}
+  if(action==='resize'){
+   const r=c.getBoundingClientRect();c.getBoundingClientRect=()=>({...r,width:900});h.app.input();
+   c.getBoundingClientRect=()=>r;
+  }
+  assert.equal(h.app.drag,null,action);
+  c.handlers.pointerdown(pointerEvent(h,start.x,start.y));assert.equal(h.app.drag.shotHeight,0,action);
+ }
+});
+test('wheel leaves touch, pen, teammate passes and intentional loft passes unchanged',()=>{
+ for(const type of ['touch','pen']){
+  const {h,c,end,m}=mouseHeightAim(type);assert.equal(heightWheel(c),false);
+  assert.equal(h.app.pointerAim(h.app.drag).target.shotHeight,undefined);
+  c.handlers.pointerup(pointerEvent(h,end.x,end.y,31,type));advanceToContact(m);assert.equal(m.ball.vz,0);
+ }
+ for(const loft of [false,true]){
+  const {h,m,c,p}=mouseHeightAim();m.giveBall(p);h.app.input();const start=h.app.camera.project(p.x,p.y);c.handlers.pointercancel(pointerEvent(h,start.x,start.y));c.handlers.pointerdown(pointerEvent(h,start.x,start.y));
+  const receiver=m.players[6],end=h.app.camera.project(receiver.x,receiver.y);
+  if(loft)h.window.handlers.keydown(keyEvent('Shift'));
+  c.handlers.pointermove(pointerEvent(h,end.x,end.y));const intent=h.app.pointerAim(h.app.drag);
+  assert.equal(intent.shot,false);assert.equal(intent.target.receiverId,receiver.id);assert.equal(intent.target.shotHeight,undefined);
+  assert.equal(heightWheel(c),false);c.handlers.pointerup(pointerEvent(h,end.x,end.y));
+  assert.equal(m.pendingKick.loft,loft);advanceToContact(m);assert.equal(m.ball.vz>0,loft);
+ }
+});
+test('low mid high forecasts and actual clear shots agree at both goals and representative frame rates',()=>{
+ const physics=new Function(engine+';return {kickBallState,advanceFreeBall,firstBallBoundary,insideGoal};')();
+ for(const period of [1,2])for(const dt of [1/30,1/60,1/120]){
+  const heights=[];
+  for(const height of [0,1,2]){
+   const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice');m.period=period;
+   const p=m.owner,d=m.direction(0),goal=m.goalX(0);p.x=goal-d*200;p.y=FIELD.cy;m.giveBall(p);
+   const target={x:goal+d*20,y:FIELD.cy,shot:true,shotHeight:height};
+   const forecast=m.previewKick(p,target,1,false,dt),b=physics.kickBallState(p,target,1,false,null,true);
+   let cross=null;for(let n=0;n<300&&!cross;n++){const old=physics.advanceFreeBall(b,dt);cross=physics.firstBallBoundary(old,b);}
+   assert.ok(cross);assert.deepEqual(cross,forecast.crossing);heights.push(cross.z);
+   assert.equal(forecast.onTarget,physics.insideGoal(cross.y,cross.z));
+   Object.assign(m.ball,b,{lastTouch:0});m.checkBoundary({x:goal-d*2,y:FIELD.cy,z:cross.z});
+   assert.equal(m.phase,height===2?'restart':'goal');
+  }
+  assert.ok(heights[0]<heights[1]&&heights[1]<heights[2]);
+ }
+});
+test('height remains compatible with shot interruption and ordinary keyboard defaults',()=>{
+ for(const height of [0,1,2]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),p=m.owner,k=m.players[11];
+  p.x=300;p.y=FIELD.cy;m.giveBall(p);
+  assert.ok(m.kick(p,{x:m.goalX(0)-20,y:FIELD.cy,shot:true,shotHeight:height},1));
+  m.giveBall(k);assert.equal(m.pendingKick,null,'turnover cancels armed kick');
+  assert.equal(m.shots[0],0);
+ }
+ const {h,m,c,end}=mouseHeightAim();heightWheel(c);heightWheel(c);c.handlers.pointercancel(pointerEvent(h,end.x,end.y));
+ h.window.handlers.keydown(keyEvent(' '));assert.equal(m.pendingKick.target.shotHeight,undefined);advanceToContact(m);assert.equal(m.ball.vz,0);
+});
+test('shootout mouse elevation survives shot commitment without altering neutral default',()=>{
+ for(const height of [undefined,0,1,2]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[2],'shootout');m.startShootout();const p=m.owner;
+  assert.ok(m.kick(p,{x:m.penalties.goal+m.direction(0)*20,y:FIELD.cy,shot:true,shotHeight:height},.85));
+  assert.equal(m.pendingKick.target.shotHeight,height);advanceToContact(m);
+  assert.equal(m.ball.vz>0,height===1||height===2);
+ }
+});
+
+test('high mouse shots offer a playable reduced-power edge-of-box arc and an honest full-power over-bar warning',()=>{
+ for(const range of [180,240,360]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),p=m.owner;
+  p.x=m.goalX(0)+range;p.y=FIELD.cy;m.giveBall(p);
+  const target={x:m.goalX(0)-20,y:FIELD.cy,shot:true,shotHeight:2};
+  const controlled=m.previewKick(p,target,.5),strong=m.previewKick(p,target,1);
+  assert.ok(controlled.onTarget,'half-power high shot fits at '+range);
+  assert.equal(strong.onTarget,false);assert.equal(strong.label,'HIGH');
+  assert.ok(controlled.points.some(b=>b.z>40),'genuine visible aerial arc');
+ }
+});
+
+test('mouse height keeps real swept body and goalkeeper contact rather than granting collision immunity',()=>{
+ for(const contact of ['body','keeper'])for(const height of [0,1,2]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),p=m.owner,goal=m.goalX(0);
+  p.x=goal+(contact==='keeper'?55:180);p.y=FIELD.cy;m.giveBall(p);
+  for(const q of m.players)if(q!==p){q.y=FIELD.top+20;q.cooldown=100;}
+  const defender=m.players[contact==='keeper'?11:12];defender.x=goal+(contact==='keeper'?18:90);defender.y=FIELD.cy;defender.cooldown=0;
+  m.movePlayer=()=>{}; // Contact fixture: freeze positioning, retain real swept collision and ball physics.
+  assert.ok(m.kick(p,{x:goal-20,y:FIELD.cy,shot:true,shotHeight:height},1));advanceToContact(m);
+  for(let i=0;i<180&&!m.owner&&m.phase==='playing';i++)m.step(1/120,{dx:0,dy:0});
+  if(contact==='keeper'||height===0)assert.equal(m.owner?.id,defender.id,contact+' height '+height);
+  else{assert.notEqual(m.owner?.id,defender.id);assert.equal(m.phase,height===1?'goal':'restart');}
  }
 });
