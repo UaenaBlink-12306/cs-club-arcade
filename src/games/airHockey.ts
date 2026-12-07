@@ -92,6 +92,7 @@ export class AirHockeyGame extends BaseGame {
   private aiDecisionDelay = 0
   private aiRecovering = false
   private aiRecoverySide = -1
+  private aiLiningUp = false
   private aiWantsControl = false
   private holder: -1 | 0 | 1 = -1
   private controlCooldown = 0
@@ -144,6 +145,7 @@ export class AirHockeyGame extends BaseGame {
     this.aiDecisionDelay = 0
     this.aiRecovering = false
     this.aiRecoverySide = -1
+    this.aiLiningUp = false
     this.aiWantsControl = false
     this.holder = -1
     this.controlCooldown = 0
@@ -527,16 +529,23 @@ export class AirHockeyGame extends BaseGame {
     const striker = this.strikers[1]
     const puck = this.puck
     const ballDistance = Math.hypot(striker.x - puck.x, striker.y - puck.y)
+    const puckSpeed = Math.hypot(puck.vx, puck.vy)
+    const contact = striker.r + puck.r
+    const rightLimit = RIGHT - striker.r
+    const recoveryClearance = contact + 25
     if (this.holder !== -1) this.aiRecovering = false
     else if (!this.aiRecovering && (striker.x < puck.x
       || (puck.vx > 80 && puck.x + puck.vx * 0.2 > striker.x && striker.vx < puck.vx))) {
       this.aiRecovering = true
-      this.aiRecoverySide = puck.y < 300 ? 1 : -1
+      this.aiRecoverySide = striker.y <= puck.y + puck.vy * 0.3 ? -1 : 1
     }
-    if (this.aiRecovering && striker.x >= Math.min(puck.x + 75, RIGHT - striker.r) - 3) this.aiRecovering = false
+    if (this.aiRecovering && striker.x >= Math.min(puck.x + 75, rightLimit) - 3) {
+      this.aiRecovering = false
+      this.aiDecisionDelay = 0
+    }
     // Controlled touches belong in our half. In the attacking half, commit to shots.
     const gentleTouch = !this.aiRecovering && this.holder === -1 && puck.x > 600 && puck.vx <= 80
-      && Math.hypot(puck.vx, puck.vy) < 320 && ballDistance < 220 && striker.x > puck.x + 10
+      && puckSpeed < 320 && ballDistance < 220 && striker.x > puck.x + 10
     if (this.holder === 1) {
       const shotY = this.strikers[0].y < 300 ? 350 : 250
       this.facing[1] = normalize({ x: LEFT - striker.x, y: shotY - striker.y })
@@ -547,7 +556,8 @@ export class AirHockeyGame extends BaseGame {
     }
     this.aiDecisionDelay -= dt
     if (this.holder !== 1 && (this.aiDecisionDelay <= 0 || this.aiRecovering)) {
-      this.aiDecisionDelay = 0.11
+      this.aiDecisionDelay = 0.065
+      this.aiLiningUp = false
       const goalCrossing = predictCrossing(puck, RIGHT - puck.r)
       const goalThreat = puck.vx > 0 && goalCrossing !== null
         && goalCrossing.y > this.goalTop - puck.r && goalCrossing.y < this.goalBottom + puck.r
@@ -557,37 +567,58 @@ export class AirHockeyGame extends BaseGame {
         // Move around it with enough clearance for both bodies, then attack from the right.
         const chaseTime = clamp(ballDistance / STRIKER_MOVE_SPEED, 0, 0.8)
         const future = projectPuck(puck, (1 - Math.exp(-PUCK_DRAG * chaseTime)) / PUCK_DRAG)
+        if (this.aiRecoverySide < 0 && puck.y - recoveryClearance < TOP + striker.r) this.aiRecoverySide = 1
+        if (this.aiRecoverySide > 0 && puck.y + recoveryClearance > BOTTOM - striker.r) this.aiRecoverySide = -1
         const routeY = clamp(puck.y + this.aiRecoverySide * 100, TOP + striker.r, BOTTOM - striker.r)
-        const clearOfBall = (puck.vx > 80 && striker.x >= puck.x)
-          || Math.abs(striker.y - puck.y) >= striker.r + puck.r + 25
+        const clearOfBall = (puck.vx > 80 && (striker.x >= puck.x || Math.abs(striker.y - puck.y) >= recoveryClearance))
+          || (striker.y - puck.y) * this.aiRecoverySide >= recoveryClearance
         // A distant ball needs an immediate sprint back, not a lateral detour.
         // Lead its motion (including banks), then use the safe route when close.
         const distant = ballDistance > 180
         this.aiTarget = {
-          x: distant ? clamp(future.x + 90, LEFT + striker.r, RIGHT - striker.r)
-            : clearOfBall ? Math.min(puck.x + 90, RIGHT - striker.r) : Math.min(striker.x, puck.x - 85),
+          x: distant ? clamp(future.x + 90, LEFT + striker.r, rightLimit)
+            : clearOfBall ? Math.min(puck.x + 90, rightLimit) : Math.min(striker.x, puck.x - 85),
           y: distant ? clamp(future.y + this.aiRecoverySide * 100, TOP + striker.r, BOTTOM - striker.r) : routeY,
         }
       } else if (this.holder === 0) {
         // Press the carrier across the rink instead of waiting in our half.
         this.aiTarget = { x: clamp(puck.x + 25, LEFT + striker.r, RIGHT - striker.r), y: puck.y }
-      } else if (this.holder === -1 && goalThreat && urgent && Math.hypot(puck.vx, puck.vy) >= 150) {
+      } else if (this.holder === -1 && goalThreat && urgent && puckSpeed >= 150) {
         // Retreat only for an immediate goal threat; step into the shot
         // from our current position rather than camping at the guard line.
         const guardX = clamp(Math.max(striker.x, puck.x + 45), LEFT + striker.r, RIGHT - striker.r)
         const crossing = predictCrossing(puck, guardX)
         this.aiTarget = { x: guardX, y: crossing?.y ?? puck.y }
       } else if (this.holder === -1) {
-        // Get behind the puck and strike toward the side of the goal away from P1.
-        const shotY = this.strikers[0].y < 300 ? 350 : 250
-        const leadTime = clamp(ballDistance / STRIKER_MOVE_SPEED, 0, 0.6)
+        const leadTime = clamp((ballDistance - contact) / STRIKER_MOVE_SPEED, 0, 0.6)
         const future = projectPuck(puck, (1 - Math.exp(-PUCK_DRAG * leadTime)) / PUCK_DRAG)
-        const distance = Math.hypot(future.x - LEFT, shotY - future.y)
-        // Build momentum through the ball, instead of braking beside it.
-        const approach = gentleTouch ? -45 : ballDistance < 160 && striker.x > puck.x + 10 ? -90 : 48
+        future.x = clamp(future.x, LEFT + puck.r, RIGHT - puck.r)
+        const shotY = gentleTouch ? future.y : this.aiShotLane(future)
+        const setupDistance = contact + 30
+        let behind = normalize({ x: future.x - LEFT, y: future.y - shotY })
+        const setupY = future.y + setupDistance * behind.y
+        const shotLaneReachable = future.x >= LEFT + contact * 2
+          && setupY >= TOP + striker.r && setupY <= BOTTOM - striker.r
+        const timeToAim = future.x < 600 && puckSpeed < 90
+        if (future.x > rightLimit - contact / 2) {
+          // The striker cannot fit behind a puck against its end boards.
+          behind = { x: 0, y: future.y < 300 ? 1 : -1 }
+        } else if (timeToAim && !shotLaneReachable) {
+          // Drive the puck into play if a board blocks the shooting angle.
+          behind = { x: 1, y: 0 }
+        }
+        const dx = striker.x - future.x
+        const dy = striker.y - future.y
+        // Take time for a precise shot when the puck is slow and the lane is reachable.
+        const canAim = shotLaneReachable && timeToAim
+        const behindPuck = dx * behind.x + dy * behind.y > contact / 3
+        const aimTolerance = canAim ? 4 + puckSpeed / 4 : contact * 0.8
+        const aligned = Math.abs(dx * behind.y - dy * behind.x) < aimTolerance
+        this.aiLiningUp = !behindPuck || !aligned
+        const approach = this.aiLiningUp ? setupDistance : gentleTouch ? -45 : -90
         this.aiTarget = {
-          x: clamp(future.x + approach * (future.x - LEFT) / distance, LEFT + striker.r, RIGHT - striker.r),
-          y: clamp(future.y - approach * (shotY - future.y) / distance, TOP + striker.r, BOTTOM - striker.r),
+          x: clamp(future.x + approach * behind.x, LEFT + striker.r, rightLimit),
+          y: clamp(future.y + approach * behind.y, TOP + striker.r, BOTTOM - striker.r),
         }
       } else {
         this.aiTarget = { x: 600, y: 300 }
@@ -598,11 +629,11 @@ export class AirHockeyGame extends BaseGame {
     const dy = this.aiTarget.y - striker.y
     const distance = Math.hypot(dx, dy)
     let moveX = distance > 3 ? dx : 0, moveY = distance > 3 ? dy : 0
-    if ((gentleTouch || this.aiRecovering) && distance > 3) {
-      // Catch the ball with a small closing speed, then tap it again as drag slows it.
+    if ((gentleTouch || this.aiRecovering || this.aiLiningUp) && distance > 3) {
       // Braking and acceleration are inputs to the same physics used by humans.
-      const recoverySpeed = puck.vx > 80 || ballDistance > 180 ? STRIKER_MOVE_SPEED : 230
-      const speed = this.aiRecovering ? Math.min(recoverySpeed, distance * 4) : clamp(-puck.vx + 60, 70, 250)
+      // Close the gap at pace. Match the puck's motion only for the final touch.
+      const speed = this.aiRecovering || this.aiLiningUp ? Math.min(STRIKER_MOVE_SPEED, distance * 5)
+        : clamp(-puck.vx + 110, 110, 250) + clamp(ballDistance - 105, 0, 100) * 3
       moveX = dx / distance * speed - striker.vx
       moveY = dy / distance * speed - striker.vy
       if (Math.hypot(moveX, moveY) < STRIKER_ACCELERATION * dt / 2) { moveX = 0; moveY = 0 }
@@ -610,6 +641,23 @@ export class AirHockeyGame extends BaseGame {
     // AI chooses a movement direction; humans and AI share all movement physics.
     moveBody(striker, moveX, moveY, dt,
       STRIKER_ACCELERATION, this.holder === 1 ? 340 : STRIKER_MOVE_SPEED, STRIKER_DRAG)
+  }
+
+  private aiShotLane(origin: Vec2) {
+    const defender = this.strikers[0]
+    const keeper = this.goalies[0]
+    const goalLine = LEFT + this.puck.r
+    const shotLength = origin.x - goalLine
+    const clearance = (y: number) => {
+      const laneY = (x: number) => y + (origin.y - y) * clamp((x - goalLine) / shotLength, 0, 1)
+      const keeperClearance = Math.abs(laneY(keeper.x) - keeper.y) - keeper.r
+      if (defender.x >= origin.x) return keeperClearance
+      return Math.min(keeperClearance, Math.abs(laneY(defender.x) - defender.y) - defender.r)
+    }
+    const upperLane = this.goalTop + this.puck.r + 10
+    const lowerLane = this.goalBottom - this.puck.r - 10
+    if (shotLength <= 0) return origin.y < 300 ? upperLane : lowerLane
+    return clearance(upperLane) >= clearance(lowerLane) ? upperLane : lowerLane
   }
 
   private moveGoalies(dt: number) {

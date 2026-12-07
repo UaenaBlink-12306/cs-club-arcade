@@ -646,6 +646,72 @@ test('AI closes on a slowly retreating ball and launches it without hovering', (
   }
 })
 
+test('AI quickly picks up slow pucks and carries play across midfield', () => {
+  for (const fps of [30, 60, 120]) for (const speed of [-20, 0, 20]) {
+    const runtime = game('ai')
+    runtime.serveDelay = 0
+    Object.assign(runtime.puck, { x: 660, y: 340, vx: speed, vy: speed })
+    let firstTouch = Infinity, advanced = false
+    for (let frame = 0; frame < fps * 2.5; frame++) {
+      runtime.update(1 / fps, input())
+      if (Math.hypot(runtime.puck.vx, runtime.puck.vy) > 135) firstTouch = Math.min(firstTouch, frame / fps)
+      if (runtime.puck.x < 550) { advanced = true; break }
+    }
+    const context = `${fps} fps, puck velocity ${speed}`
+    assert.ok(firstTouch < 1.5, `${context}: AI should close on the loose puck quickly`)
+    assert.ok(advanced, `${context}: AI should move the puck into the attacking half`)
+  }
+})
+
+test('AI recovers around slow pucks near the side and end boards', () => {
+  for (const fps of [30, 60, 120]) for (const start of [
+    { x: 970, y: 197, vx: -19, vy: -49, strikerX: 879, strikerY: 187 },
+    { x: 1090, y: 180, vx: 0, vy: 0, strikerX: 865, strikerY: 300 },
+    { x: 1090, y: 420, vx: 0, vy: 0, strikerX: 865, strikerY: 300 },
+  ]) {
+    const runtime = game('ai')
+    runtime.serveDelay = 0
+    const { x, y, vx, vy, strikerX, strikerY } = start
+    Object.assign(runtime.puck, { x, y, vx, vy })
+    Object.assign(runtime.strikers[1], { x: strikerX, y: strikerY })
+    for (let frame = 0; frame < fps * 3 && runtime.puck.x >= x - 160 && runtime.serveDelay === 0; frame++) {
+      runtime.update(1 / fps, input())
+    }
+    const context = `${fps} fps, puck at ${x}/${y}`
+    assert.equal(runtime.scores[0], 0, `${context}: AI should avoid its own goal`)
+    assert.ok(runtime.puck.x < x - 160, `${context}: AI should clear the puck up the rink`)
+  }
+})
+
+test('AI strikes a slow puck even when a board blocks its shooting angle', () => {
+  for (const fps of [30, 60, 120]) for (const [x, y, vx, vy] of [[284, 96, 6, -1], [136, 213, -4, -4]]) {
+    const runtime = game('ai')
+    runtime.serveDelay = 0
+    Object.assign(runtime.puck, { x, y, vx, vy })
+    let struck = false
+    for (let frame = 0; frame < fps * 3; frame++) {
+      runtime.update(1 / fps, input())
+      if (Math.hypot(runtime.puck.vx, runtime.puck.vy) > 135) { struck = true; break }
+    }
+    assert.ok(struck, `${fps} fps, puck at ${x}/${y}: AI should take a reachable angle`)
+  }
+})
+
+test('AI lines up a loose puck and scores through the open side of the goal', () => {
+  for (const fps of [30, 60, 120]) for (const keeperY of [248, 352]) {
+    const runtime = game('ai')
+    runtime.serveDelay = 0
+    Object.assign(runtime.strikers[0], { x: 200, y: keeperY })
+    Object.assign(runtime.strikers[1], { x: 610, y: 300 })
+    Object.assign(runtime.puck, { x: 460, y: 300 })
+    Object.assign(runtime.goalies[0], { y: keeperY, targetY: keeperY, reaction: 10 })
+    for (let frame = 0; frame < fps * 2 && runtime.serveDelay === 0; frame++) {
+      runtime.update(1 / fps, input())
+    }
+    assert.deepEqual(runtime.scores, [0, 1], `${fps} fps, keeper at ${keeperY}`)
+  }
+})
+
 test('contact strikes do not affect human opponents or shoot a distant ball', () => {
   for (const [opponent, gap] of [['human', 55], ['ai', 100]]) {
     const runtime = game(opponent)
