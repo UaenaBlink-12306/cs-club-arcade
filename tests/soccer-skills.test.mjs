@@ -35,7 +35,7 @@ function uiHarness(html){
   const window={handlers:{},addEventListener(type,cb){this.handlers[type]=cb;}};
   const script='let drawnBall=null;const drawnPlayers=new Map(),drawnMarkers=new Map();const drawnPaths=[];let drawnAim=null,drawnForecast=null,drawnIndicatorShot=null;\n'+html.match(/<script>([\s\S]*?)<\/script>/)[1].replace('function drawBall(b){','function drawBall(b){drawnBall={...b};').replace('function drawPlayer(p,marker,ball){','function drawPlayer(p,marker,ball){drawnPlayers.set(p.id,{...p});drawnMarkers.set(p.id,{...marker});').replace('function groundPath(points,fill,stroke,width=2){',"function groundPath(points,fill,stroke,width=2){if(stroke==='#30efff')drawnPaths.push(points.map(p=>p.slice()));").replace('function drawPlayerAimHUD(p,intent,forecast){','function drawPlayerAimHUD(p,intent,forecast){drawnAim={p:{...p},intent};').replace('function drawShotForecast(prediction){','function drawShotForecast(prediction){drawnForecast=prediction;').replace('function drawControlledIndicators(shot){','function drawControlledIndicators(shot){drawnIndicatorShot=shot;');
   const app=new Function('document','window','setTimeout','clearTimeout','requestAnimationFrame',
-    script+'\nreturn {get drawnBall(){return drawnBall},drawnPlayers,drawnMarkers,drawnPaths,get drawnAim(){return drawnAim},get drawnForecast(){return drawnForecast},get drawnIndicatorShot(){return drawnIndicatorShot},localShotIntent,localShotPreview,localScreenDirection,localMovement,goalCelebrationFrame,interpolateLiveFrame,liveRenderSample,interpolateDribbleBall,replayDribbleBall,get match(){return match},get view(){return view},get round(){return round},get champion(){return champion},get drag(){return drag},setTeam,startMatch,syncMatch,continueCup,frame,camera,render,point,playerPose,playerSkeleton,playerMesh,playerWorldTransform,keeperHeldBall,outfieldControlledBall,gaitAmplitude,GAIT_CYCLE_SCALE,playerMarkers,input,bracketMarkup,cupFinalists,opponentFor,replaySample,goalAimGuide,pointerAim,shotForecast,aimPanelObstacles,matchKits,currentKits,kitContrast,edgePointer,controlEdgeObstacles,controlledIndicators,drawControlledIndicators};'
+    script+'\nreturn {get drawnBall(){return drawnBall},drawnPlayers,drawnMarkers,drawnPaths,get drawnAim(){return drawnAim},get drawnForecast(){return drawnForecast},get drawnIndicatorShot(){return drawnIndicatorShot},localShotIntent,localShotPreview,localScreenDirection,localMovement,netSample,netOffset,goalResponse,playerOrigin,playerHeading,ballSample,goalCelebrationFrame,interpolateLiveFrame,liveRenderSample,interpolateDribbleBall,replayDribbleBall,get match(){return match},get view(){return view},get round(){return round},get champion(){return champion},get drag(){return drag},setTeam,startMatch,syncMatch,continueCup,frame,camera,render,point,playerPose,playerSkeleton,playerMesh,playerWorldTransform,keeperHeldBall,outfieldControlledBall,gaitAmplitude,GAIT_CYCLE_SCALE,playerMarkers,input,bracketMarkup,cupFinalists,opponentFor,replaySample,goalAimGuide,pointerAim,shotForecast,aimPanelObstacles,matchKits,currentKits,kitContrast,edgePointer,controlEdgeObstacles,controlledIndicators,drawControlledIndicators};'
   )(document,window,(fn,delay)=>{timerDelays.push(delay);timers.set(++tid,fn);return tid;},id=>timers.delete(id),fn=>{animation=fn;});
   return {app,elements,go,penalties,document,window,draws,timerDelays,flush(){let n=0;while(timers.size&&n++<50){const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}},
     flushUntilMatch(){let n=0;while(!app.match&&timers.size&&n++<50){const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}assert.equal(app.view,'match');},
@@ -5234,10 +5234,20 @@ test('ordinary outfield dribble reversals keep the displayed ball outside the ca
   for(let i=0;i<hz*.25;i++)tick();
   if(pointer)c.handlers.pointermove(pointerEvent(h,start.x-100,start.y));
   else{h.window.handlers.keyup(keyEvent('d'));h.window.handlers.keydown(keyEvent('a'));}
-  for(let i=0;i<Math.ceil(hz*.15);i++){
-   tick();assert.equal(m.owner.id,p.id);assert.ok(Math.abs(distance(m.ball,p)-10)<1e-7);
-   const drawn=h.app.drawnPlayers.get(p.id);assert.ok(Math.abs(distance(h.app.drawnBall,drawn)-10)<1e-7,'interpolation must not cut the dribble through the body');
+  const offset=(b,q)=>Math.atan2(b.y-q.y,b.x-q.x);
+  const initial=offset(h.app.drawnBall,h.app.drawnPlayers.get(p.id));
+  let prior=initial,min=Infinity,max=0;
+  for(let i=0;i<Math.ceil(hz*.2);i++){
+   tick();assert.equal(m.owner.id,p.id);
+   const drawn=h.app.drawnPlayers.get(p.id),radius=distance(h.app.drawnBall,drawn),physical=distance(m.ball,p);
+   assert.ok(physical>=8.8&&physical<=11.2,'runner and ball remain within touch distance');
+   assert.ok(radius>=8.8&&radius<=11.2,'interpolation must not cut the dribble through the body');
+   const angle=offset(h.app.drawnBall,drawn),turn=Math.atan2(Math.sin(angle-prior),Math.cos(angle-prior));
+   assert.ok(Math.abs(turn)<26/hz,'the ball travels around the body without flipping in one frame');
+   prior=angle;min=Math.min(min,radius);max=Math.max(max,radius);
   }
+  assert.ok(Math.cos(prior-initial)<-.9,'the ball followed the reversal');
+  assert.ok(max-min>1.25,'the dribble has a push and recovery');
   if(pointer)c.handlers.pointercancel(pointerEvent(h,start.x-100,start.y));else h.window.handlers.keyup(keyEvent('a'));
   const count=m.strikeSequence;h.window.handlers.keydown(keyEvent('e'));assert.ok(m.pendingKick);
   while(m.pendingKick)tick();assert.equal(m.strikeSequence,count+1);assert.equal(m.ball.owner,null);
@@ -5289,16 +5299,19 @@ test('recorded dribble turns paint an arc in replay without changing the camera 
  let pair=null;
  for(let i=1;i<m.history.length;i++){
   const a=m.history[i-1],b=m.history[i],p=a.players[id],q=b.players[id];
-  if(a.ball.owner===id&&b.ball.owner===id&&!p.receive&&!q.receive&&(a.ball.x-p.x)*(b.ball.x-q.x)+(a.ball.y-p.y)*(b.ball.y-q.y)<-90){pair=[a,b];break;}
+  // A pivot now spans multiple recorded intervals, each shorter than 90 degrees.
+  const dot=(a.ball.x-p.x)*(b.ball.x-q.x)+(a.ball.y-p.y)*(b.ball.y-q.y);
+  if(a.ball.owner===id&&b.ball.owner===id&&!p.receive&&!q.receive&&dot<.65*distance(a.ball,p)*distance(b.ball,q)){pair=[a,b];break;}
  }
  assert.ok(pair,'ordinary movement recorded a reversal');
  const sample=h.app.replaySample(pair,.5),raw=JSON.stringify(sample),p=sample.players[id];
- assert.ok(distance(sample.ball,p)<1,'camera sample retains the original linear interpolation');
- const drawn=h.app.replayDribbleBall(pair,.5,sample.ball);assert.ok(Math.abs(distance(drawn,p)-10)<1e-7);
+ const radius=pair.reduce((sum,s)=>sum+distance(s.ball,s.players[id])*.5,0);
+ assert.ok(distance(sample.ball,p)<radius-.6,'camera sample retains the original linear interpolation');
+ const drawn=h.app.replayDribbleBall(pair,.5,sample.ball);assert.ok(Math.abs(distance(drawn,p)-radius)<1e-7);
  assert.equal(JSON.stringify(sample),raw);
  // Replay-entry fixture uses snapshots obtained from ordinary input above.
  m.replayFrames=pair;m.phase='replay';m.replayTime=2;m.scorer=0;h.app.render();
- assert.ok(Math.abs(distance(h.app.drawnBall,h.app.drawnPlayers.get(id))-10)<1e-7);
+ assert.ok(Math.abs(distance(h.app.drawnBall,h.app.drawnPlayers.get(id))-radius)<1e-7);
  m.skipReplay();h.app.syncMatch();h.app.render();assert.deepEqual(h.app.drawnBall,m.ball);assert.equal(m.setPiece,'Kick-off');
 });
 
@@ -6743,7 +6756,12 @@ test('a normal late challenge reacts during its notice rather than on the free-k
  assert.equal(resumed[0].setPiece,'Direct Free Kick');
 });
 test('foul presentation preserves normal-input physical state decisions clocks and restart timing',()=>{
- const old=html.replace("    // A stopped foul reaction has finished before the restart is set up.\n    for(const p of this.players)p.foulAt=-100;\n",'').replace('  shot=restartFoulFrame(shot,presentationGame,restartCountdown);','');
+ // Disable only the foul reaction for comparison. Keep the other restart
+ // cleanup, including the keeper's previous dive, identical in both runs.
+ const start=html.indexOf('  takeRestart(){'),end=html.indexOf('  skipReplay(){',start);
+ const restart=html.slice(start,end),draw='shot=restartFoulFrame(shot,presentationGame,restartCountdown);';
+ assert.ok(start>0&&end>start&&restart.includes('p.foulAt=-100;')&&html.includes(draw));
+ const old=(html.slice(0,start)+restart.replace('p.foulAt=-100;','')+html.slice(end)).replace(draw,'');
  const a=normalFoulPoseSequence(old,true),b=normalFoulPoseSequence(html,true);
  assert.deepEqual(a.foul,b.foul);assert.deepEqual(a.ball,b.ball);assert.deepEqual(a.score,b.score);
  assert.deepEqual(a.frames.map(f=>({frame:f.frame,phase:f.phase,state:f.state})),b.frames.map(f=>({frame:f.frame,phase:f.phase,state:f.state})));
@@ -7273,6 +7291,7 @@ function ordinaryTacticalApproaches(){
 const cases=[];
 for(const seed of [1,7,23,37])for(const lane of [-.5,0,.5]){
  const m=new SoccerMatch(NATIONS[seed%32],NATIONS[(seed+7)%32],'practice',seed),events=[];
+ let lost=false,recovered=false;
  const plan=m.defensiveMarks?.bind(m);if(plan)m.defensiveMarks=(...args)=>{const r=plan(...args);for(const [id,t] of r)if(!events.some(v=>v.id===id&&v.receiver===t.receiver))events.push({at:m.elapsed,id,receiver:t.receiver,team:m.players[id].team,gap:distance(m.players[id],m.players[t.receiver])});return r;};
  m.kick(m.owner,m.bestPass(m.owner),.6,false);
  for(let frame=0;frame<60*35&&m.phase==='playing';frame++){
@@ -7280,8 +7299,13 @@ for(const seed of [1,7,23,37])for(const lane of [-.5,0,.5]){
   if(frame===360&&m.owner?.team===0)m.kick(m.owner,m.bestPass(m.owner),.6,false);
   if(frame===430&&m.owner?.team===0)m.kick(m.owner,{x:m.goalX(0),y:FIELD.cy,shot:true},1,false);
   m.step(1/60,move?{dx:-1,dy:lane}:{dx:0,dy:0});
+  // An idle receiver can lose a recovered ball again before the 35-second
+  // cutoff. Require a controlled spell by an actual back-line defender.
+  if(m.owner?.team===1)lost=true;
+  if(lost&&m.phase==='playing'&&m.owner?.team===0&&m.active===m.owner.id&&
+    !m.owner.keeper&&m.owner.slot<=4&&m.owner.held>=.5)recovered=true;
  }
- cases.push({seed,lane,marks:events,score:m.score,phase:m.phase,owner:m.owner?.id,fouls:m.fouls,tackles:m.tackles,passes:m.passes});
+ cases.push({seed,lane,marks:events,score:m.score,recovered,fouls:m.fouls,passes:m.passes});
 }
 return cases;}
 test('ordinary directional approaches still allow passing attacks goals and defensive recoveries with close marking',()=>{
@@ -7289,7 +7313,7 @@ test('ordinary directional approaches still allow passing attacks goals and defe
  assert.ok(marks.length>0,'established marking is exercised without setting player positions');
  assert.ok(marks.every(m=>m.gap<45));
  assert.ok(cases.some(c=>c.score[1]===1),'opposition retains genuine scoring opportunities');
- assert.ok(cases.some(c=>c.phase==='playing'&&c.owner<11),'defenders can recover possession');
+ assert.ok(cases.some(c=>c.recovered&&c.marks.some(m=>m.team===0)),'defenders can recover possession in a marked attack');
  assert.ok(cases.filter(c=>c.passes[1]>=2).length>=6,'normal passing moves remain possible');
  const clean=cases.find(c=>c.seed===37&&c.lane===0);
  assert.deepEqual(clean.fouls,[0,0],'the trailing-cover route avoids its old charging foul');
@@ -7298,22 +7322,31 @@ function nativeTacticalRecipe(wFrom,wUntil){
  const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width:1180,height:757});
  h.chooseMode('practice');h.flush();h.tick(100);const m=h.app.match,marks=[],seen=new Set(),plan=m.defensiveMarks.bind(m);
  m.defensiveMarks=(...args)=>{const result=plan(...args);for(const [id,t] of result){const key=id+':'+t.receiver;if(!seen.has(key)){seen.add(key);marks.push({at:m.elapsed,id,receiver:t.receiver,gap:distance(m.players[id],m.players[t.receiver])});}}return result;};
- h.window.handlers.keydown(keyEvent('e'));h.window.handlers.keyup(keyEvent('e'));
+ const pass=()=>{h.window.handlers.keydown(keyEvent('e'));h.window.handlers.keyup(keyEvent('e'));};
+ pass();
  for(let frame=1;frame<=60*16;frame++){
   if(frame===48)h.window.handlers.keydown(keyEvent('a'));
   if(frame===300)h.window.handlers.keyup(keyEvent('a'));
   if(frame===Math.round(wFrom*60))h.window.handlers.keydown(keyEvent('w'));
   if(frame===Math.round(wUntil*60))h.window.handlers.keyup(keyEvent('w'));
+  // Play out after each interception. The second recovery follows the
+  // opposition counter and sends the ball back into midfield.
+  if(frame===9.25*60||frame===13*60){
+   assert.equal(m.owner?.team,0);assert.equal(m.active,m.owner.id);
+   pass();
+  }
   h.tick(100+frame*1000/60);h.draws.length=0;h.app.drawnPaths.length=0;
  }
- return {wFrom,wUntil,marks,score:m.score,owner:m.owner?.id,phase:m.phase,fouls:m.fouls};
+ return {marks,score:m.score,owner:m.owner?.id,active:m.active,phase:m.phase,fouls:m.fouls,passes:m.passes};
 }
 
 test('normal kickoff and wing movement exercise marking while preserving a later human recovery',()=>{
  const r=nativeTacticalRecipe(4,5);
- assert.ok(r.marks.length>0);assert.ok(r.marks.every(m=>m.gap<45));
+ assert.ok(r.marks.some(m=>m.id<11)&&r.marks.some(m=>m.id>=11));assert.ok(r.marks.every(m=>m.gap<45));
  assert.equal(r.phase,'playing');assert.deepEqual(r.fouls,[0,0]);
- assert.ok(r.owner<11,'normal recovery still returns possession to the human side');
+ assert.deepEqual(r.score,[0,0]);assert.equal(r.passes[0],3);
+ assert.ok(r.owner>0&&r.owner<11,'normal recovery returns possession to a human outfielder');
+ assert.equal(r.active,r.owner);
 });
 
 function aerialContactFixture(team=0,period=1,kind='attack',height=30){
@@ -7408,7 +7441,7 @@ function keeperParryShot(team=0,period=1,mode='practice',offset=40,hz=60){
  p.x=m.goalX(team)-d*240;p.y=FIELD.cy;m.giveBall(p);m.followBall();m.protection=0;
  m.kick(p,{x:m.goalX(team)+d*20,y:FIELD.cy+offset,shot:true},1,false);
  const events=[],parry=m.parryBall.bind(m);
- m.parryBall=q=>{const r=parry(q);if(r)events.push({at:m.elapsed,ball:{...m.ball},keeper:q.id,holding:m.handOwner});return r;};
+ m.parryBall=(q,contact)=>{const r=parry(q,contact);if(r)events.push({at:m.elapsed,ball:{...m.ball},keeper:q.id,holding:m.handOwner});return r;};
  const input=mode==='local'?{teams:[{dx:0,dy:0},{dx:0,dy:0}]}:{dx:0,dy:0};
  for(let i=0;i<hz*3&&m.phase==='playing'&&m.ball.owner!==k.id;i++)m.step(1/hz,input);
  return {m,p,k,events,input};
@@ -7689,5 +7722,754 @@ test('a through ball past a teammate in the same lane is not snapped to their fe
   assert.ok(distance(m.pendingKick.target,target)<.001);
   assert.equal(m.pendingKick.loft,loft);
   advanceToContact(m);assert.equal(m.ball.vz>0,loft);
+ }
+});
+
+// Detailed ball flight and articulated player regressions.
+const physics=new Function(engine+';return {RULES,BALL_PHYSICS,kickBallState,advanceFreeBall,traceShot,frameContact,reflectFrame,advanceUntilFrame};')();
+function closeTo(a,b,tolerance=1e-7){
+ assert.ok(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=tolerance,a+' vs '+b+' (tolerance '+tolerance+')');
+}
+function ballAfter(source,seconds,intervals){
+ const b={...source};
+ for(let i=0,elapsed=0;elapsed<seconds-1e-10;i++){
+  const dt=Math.min(seconds-elapsed,intervals[i%intervals.length]);
+  physics.advanceFreeBall(b,dt);elapsed+=dt;
+  assert.ok(b.z>=0&&Object.values(b).filter(v=>typeof v==='number').every(Number.isFinite));
+ }
+ return b;
+}
+test('ball travel is independent of tick partitions through curled flight, turf impacts and a finite roll',()=>{
+ const start={x:550,y:318,z:0,vx:-162,vy:107,vz:247,curve:.0021,spin:-19,roll:2};
+ for(const time of [.23,.8,1.1,1.75,3,6]){
+  const baseline=ballAfter(start,time,[time]);
+  for(const steps of [[1/30],[1/60],[1/120],[1/240],[.001,.028,.004,.012,.023]]){
+   const actual=ballAfter(start,time,steps);
+   for(const key of ['x','y','z','vx','vy','vz','roll','spin','curve'])closeTo(actual[key],baseline[key]);
+  }
+ }
+ const end=ballAfter(start,6,[1/60]);
+ for(const key of ['vx','vy','vz','z','spin','curve'])assert.equal(end[key],0);
+ assert.deepEqual(ballAfter(end,2,[1/30]),end,'no micro-bounces or sliding after rest');
+});
+test('grass drag transitions continuously and each bounce loses both height and pace',()=>{
+ const {gravity,grass,rollSpeed}=physics.BALL_PHYSICS;
+ const flat={x:100,y:120,z:0,vx:rollSpeed,vy:0,vz:0};
+ const stop=ballAfter(flat,5,[1/90]);
+ closeTo(stop.x-flat.x,rollSpeed/(2*grass));closeTo(stop.roll,(stop.x-flat.x)/physics.RULES.radius);
+ const b={...flat,vx:280,vz:268};let impacts=0,top=Infinity;
+ for(let i=0;i<1000;i++){
+  const {vz,vx,z}=b;
+  physics.advanceFreeBall(b,1/480);
+  if(vz<0&&b.vz>=0){
+   const incoming=Math.sqrt(vz*vz+2*gravity*z),height=b.z+b.vz*b.vz/(2*gravity);
+   assert.ok(height<top&&b.vz<incoming*.48&&b.vx<vx*.997);
+   top=height;impacts++;
+   if(!b.vz)break;
+  }
+ }
+ assert.ok(impacts>=2&&impacts<=5);assert.equal(b.z,0);assert.equal(b.vz,0);
+});
+test('placed shots bend in free flight but reach the chosen corner at the chosen height',()=>{
+ for(const direction of [-1,1])for(const wing of [-1,1])for(const hz of [30,60,120,240]){
+  const goal=direction===1?FIELD.right:FIELD.left;
+  const p={team:0,x:goal-180*direction,y:FIELD.cy};
+  const target={x:goal+20*direction,y:FIELD.cy+wing*40*200/181.5,shot:true,goalZ:46};
+  const kick=physics.kickBallState(p,target,.92,false,null,true);
+  const trace=physics.traceShot(kick,goal,null,1/hz);
+  assert.ok(trace.onTarget);assert.equal(trace.frame,null);assert.equal(trace.label,'LOFTED');
+  closeTo(trace.crossing.y,FIELD.cy+wing*40,.00001);closeTo(trace.crossing.z,46,.00001);
+  const mid=ballAfter(kick,trace.time/2,[1/hz]);
+  const chordY=kick.y+(mid.x-kick.x)*(trace.crossing.y-kick.y)/(trace.crossing.x-kick.x);
+  assert.ok((mid.y-chordY)*wing>3,'spin bends the path away from the straight chord');
+  const straight=physics.kickBallState(p,{...target,goalZ:0},.92,false,null,true);
+  assert.equal(straight.curve,0);assert.equal(straight.vz,0);
+ }
+});
+test('swept frame collisions cover both posts, the bar and rounded joints even in one fast tick',()=>{
+ const r=physics.BALL_PHYSICS.frameRadius,limit=physics.RULES.radius+r;
+ for(const goal of [FIELD.left,FIELD.right])for(const wing of [-1,1]){
+  const d=goal===FIELD.left?-1:1,post=FIELD.cy+wing*(FIELD.goalHalf+r),bar=physics.RULES.crossbar+r;
+  for(const [kind,y,height] of [['POST',post,8],['BAR',FIELD.cy,bar],['ANGLE',post+wing,bar+1]]){
+   const a={x:goal-d*9,y,z:(height-physics.RULES.radius)/physics.RULES.heightScale};
+   const hit=physics.frameContact(a,{...a,x:goal+d*9});
+   assert.equal(hit.kind,kind);assert.equal(hit.side,goal);assert.ok(hit.t>0&&hit.t<.5);
+   closeTo(Math.hypot(hit.nx,hit.ny,hit.nz),1);
+   if(kind!=='ANGLE')closeTo(9-18*hit.t,limit);
+   const b={...a,x:goal+d*(18*hit.t-9),vx:d*550,vy:0,vz:0};
+   const impact=physics.reflectFrame(b,hit,.4);
+   assert.equal(impact.kind,kind);assert.ok(b.vx*d<0);
+   assert.ok(Math.hypot(b.vx,b.vy,b.vz*physics.RULES.heightScale)<550);
+   assert.equal(physics.frameContact(b,{...b,x:b.x+b.vx*.01}),null,'no second hit while separating');
+  }
+ }
+});
+function unopposedFrameShot(team,period,hz,side,height){
+ const f=placeShot(new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),180,0,team,period);
+ const {m,p,d,goal}=f;
+ for(const q of m.players)if(q!==p)q.cooldown=4;
+ const target={x:goal+d*20,y:FIELD.cy+side*200/181.5,shot:true,
+  goalZ:height?(height-physics.RULES.radius)/physics.RULES.heightScale:0};
+ const preview=m.previewKick(p,target,1,false,1/hz);
+ assert.equal(m.kick(p,target,1),true);
+ for(let i=0;i<hz*.7&&m.phase==='playing';i++)m.step(1/hz,{dx:0,dy:0});
+ return {...f,preview};
+}
+test('post and bar previews match live rebounds and glancing goals for either team and half',()=>{
+ for(const team of [0,1])for(const period of [1,2])for(const hz of [30,60,120]){
+  for(const [side,height,kind,goal] of [[55,0,'POST',false],[-53,0,'POST',true],[0,45,'BAR',false],[0,43,'BAR',true]]){
+   const {m,d,preview}=unopposedFrameShot(team,period,hz,side,height);
+   assert.equal(preview.label,kind);assert.equal(preview.onTarget,goal);
+   assert.equal(m.ball.impact.kind,kind);closeTo(m.ball.impact.at-.14,preview.frame.at,.00002);
+   assert.equal(m.phase,goal?'goal':'playing');assert.equal(m.ball.owner,null);
+   assert.equal(m.score[team],Number(goal));assert.equal(m.shots[team],1);assert.deepEqual(m.saves,[0,0]);
+   if(goal){
+    const last=m.replayFrames.at(-1).ball;
+    for(const key of ['x','y','z']){
+     closeTo(last[key],preview.crossing[key],.01);closeTo(m.goalEntry[key],last[key]);
+    }
+    assert.equal(m.ball.vz,0);assert.equal(m.ball.vx,0);
+   }else{
+    assert.ok(m.ball.vx*d<0);assert.equal(m.ball.lastTouch,team);assert.equal(m.goalEntry,null);
+   }
+  }
+ }
+});
+test('an earlier save outranks the frame and a post is not a legal second player touch',()=>{
+ const f=placeShot(new SoccerMatch(NATIONS[0],NATIONS[2],'practice')),m=f.m;
+ const target={x:f.goal+f.d*20,y:FIELD.cy+55*200/181.5,shot:true};
+ f.keeper.y=FIELD.cy+48;m.move=()=>{};
+ assert.equal(m.previewKick(f.p,target,1).label,'POST');m.kick(f.p,target,1);
+ assert.equal(finishShot(m,f.p,f.keeper),'save');assert.equal(m.ball.impact,null);
+ assert.deepEqual(m.saves,[0,1]);assert.equal(m.handOwner,f.keeper.id);
+
+ const restart=new SoccerMatch(NATIONS[0],NATIONS[2],'practice');
+ restart.stopForRestart({type:'Direct Free Kick',team:0,x:248,y:FIELD.cy,taker:9});
+ restart.takeRestart();const striker=restart.owner;
+ for(const q of restart.players)if(q!==striker)q.cooldown=5;
+ restart.kick(striker,target,1);advanceToContact(restart);
+ const offside=restart.offside;
+ for(let i=0;i<100&&!restart.ball.impact;i++)restart.step(1/120,{dx:0,dy:0});
+ assert.equal(restart.ball.impact.kind,'POST');assert.equal(restart.ball.lastTouch,0);
+ assert.equal(restart.offside,offside);assert.equal(restart.lastRestart.taker,striker.id);
+ striker.x=restart.ball.x;striker.y=restart.ball.y;restart.receiveBall(striker);
+ assert.equal(restart.phase,'restart');assert.equal(restart.restart.type,'Indirect Free Kick');
+ assert.equal(restart.restart.team,1);
+});
+test('a shootout rebound finishes exactly once, including a shot in off the bar',()=>{
+ for(const hz of [30,60,120])for(const [side,height,expected] of [[55,0,'miss'],[0,45,'miss'],[0,43,'goal']]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice');m.startShootout();
+  const record=m.penalties;m.players[record.keeper].cooldown=7;
+  const target={x:record.goal+m.direction(0)*20,y:FIELD.cy+side*110/91.5,shot:true,
+   goalZ:height?(height-physics.RULES.radius)/physics.RULES.heightScale:0};
+  m.kick(m.owner,target,1);
+  for(let i=0;i<hz*4&&m.phase!=='penalties';i++)m.step(1/hz,{dx:0,dy:0});
+  assert.equal(m.phase,'penalties');assert.equal(record.history.length,1);
+  assert.equal(record.history[0].outcome,expected);assert.deepEqual(record.taken,[1,0]);
+  assert.deepEqual(record.score,[expected==='goal'?1:0,0]);assert.deepEqual(m.score,[0,0]);
+  assert.equal(m.ball.impact.kind,side?'POST':'BAR');m.nextShootoutKick();
+  assert.equal(m.ball.impact,null);assert.equal(m.goalEntry,null);
+ }
+});
+test('replay and live interpolation pass through the actual ricochet and turf contact points',()=>{
+ const h=uiHarness(html),dt=1/60;
+ const a={flightId:9,at:3,players:[],ball:{x:74,y:FIELD.cy+55.3,z:0,vx:-540,vy:0,vz:0,owner:null,roll:0}};
+ const b=structuredSnapshot(a);b.at+=dt;
+ const part=physics.advanceUntilFrame(b.ball,dt);
+ const hit=physics.reflectFrame(b.ball,part.hit,b.at-part.remaining);
+ physics.advanceFreeBall(b.ball,part.remaining);
+ const mix=(hit.at-a.at)/dt;
+ assert.ok(mix>0&&mix<1&&hit.x<a.ball.x&&hit.x<b.ball.x);
+ for(const sample of [h.app.replaySample([a,b],mix),h.app.interpolateLiveFrame(a,b,mix)]){
+  closeTo(sample.ball.x,hit.x);closeTo(sample.ball.y,hit.y);closeTo(sample.ball.roll,hit.roll);
+ }
+ assert.ok(h.app.replaySample([a,b],mix-.01).ball.vx<0);
+ assert.ok(h.app.replaySample([a,b],mix+.01).ball.vx>0);
+ const flight={flightId:10,at:4,players:[],ball:{owner:null,x:440,y:300,z:2,vx:-180,vy:0,vz:-140,spin:-9}};
+ const after=structuredSnapshot(flight);after.at+=.05;physics.advanceFreeBall(after.ball,.05);
+ const g=physics.BALL_PHYSICS.gravity,landing=(Math.sqrt(140**2+4*g)-140)/g;
+ assert.ok(after.ball.z>0&&after.ball.vz>0);
+ const contact=h.app.replaySample([flight,after],landing/.05);
+ closeTo(contact.ball.z,0);
+ assert.ok(contact.ball.x<flight.ball.x&&contact.ball.x>after.ball.x);
+});
+test('goal net response stays local, settles, freezes under pause and repeats on the replay clock',()=>{
+ const h=uiHarness(html);
+ for(const team of [0,1]){
+  const {m,goal,d}=unopposedFrameShot(team,1,120,35,25),entry=m.goalEntry;
+  assert.equal(m.phase,'goal');assert.ok(entry);
+  const record=JSON.stringify(m.replayFrames),start=h.app.netSample(m,'goal');
+  closeTo(start.ball.x,goal+d*physics.RULES.radius);closeTo(start.ball.y,entry.y);
+  const {hits}=h.app.goalResponse(entry),hit=hits.find(h=>h.axis==='x');assert.ok(hit);
+  const time=hit.time+.05,point=[hit.x,hit.y,hit.z];
+  const atFace=h.app.netOffset([goal,hit.y,hit.z],goal,time,hits);
+  assert.ok(atFace.every(x=>x===0),'uprights do not bow');
+  const bend=h.app.netOffset(point,goal,time,hits)[0];
+  assert.ok(bend*d>3);
+  assert.ok(Math.abs(h.app.netOffset([hit.x,FIELD.cy-50,hit.z],goal,time,hits)[0])<.05);
+  m.phaseTime=1.15-time;const struck=h.app.netSample(m,'goal');assert.equal(struck.ball.owner,null);
+  m.phase='paused';m.step(.5);assert.deepEqual(h.app.netSample(m,'goal'),struck);
+  m.phase='replay';m.replayTime=4+time;
+  const replay=h.app.netSample(m,'replay');
+  for(const key of ['x','y','z'])closeTo(struck.ball[key],replay.ball[key]);
+  assert.equal(h.app.netSample(m,'playing'),null);
+  assert.ok(h.app.netOffset(point,goal,1.14,hits).every(n=>n===0));
+  assert.equal(JSON.stringify(m.replayFrames),record);
+  m.skipReplay();assert.equal(m.goalEntry,null);assert.equal(h.app.netSample(m,'goal'),null);
+ }
+});
+test('alternating dribble pushes meet each boot at the ball surface and leave the next foot free',()=>{
+ for(const period of [1,2])for(const hz of [60,120]){
+  const h=uiHarness(html);h.chooseMode('practice');h.flush();const m=h.app.match;
+  m.period=period;m.kickoff(0);const p=m.owner,d=m.direction(0);
+  m.giveBall(p);m.protection=5;
+  for(const q of m.players)if(q!==p){q.x=550;q.y=100;}
+  const touches=[],seen=[],nearest=[100,100];let growing,previous;
+  for(let tick=0;tick<hz*1.48;tick++){
+   m.step(1/hz,{dx:d,dy:0});assert.equal(m.owner,p);
+   if(tick<hz*.38)continue;
+   const shot=m.snapshot(),body=shot.players[p.id],ball=shot.ball,pose=h.app.playerPose(body,ball);
+   const world=h.app.playerWorldTransform(body,pose),legs=h.app.playerSkeleton(body,pose).legs;
+   const gaps=legs.map((leg,i)=>{
+    const a=leg.ankle;
+    const toe=world([a[0],a[1]+Math.cos(leg.toe)*3.45,a[2]+Math.sin(leg.toe)*3.45]);
+    const gap=Math.hypot(toe[0]-ball.x,toe[1]-ball.y,toe[2]-physics.RULES.radius);
+    nearest[i]=Math.min(nearest[i],gap);return gap;
+   });
+   const radius=distance(p,ball);
+   if(previous&&radius>previous.radius&&growing===false){
+    const foot=previous.gaps[0]<previous.gaps[1]?0:1;
+    assert.ok(previous.gaps[foot]<2.15&&previous.gaps[1-foot]>7);
+    touches.push(foot);seen.push(previous.side);
+   }
+   growing=previous&&radius>previous.radius;
+   previous={radius,gaps,side:Math.sign(ball.y-p.y)};
+  }
+  assert.ok(touches.length>=4);
+  for(let i=1;i<touches.length;i++){
+   assert.notEqual(touches[i],touches[i-1]);assert.notEqual(seen[i],seen[i-1]);
+  }
+  for(const gap of nearest)assert.ok(Math.abs(gap-physics.RULES.radius)<.28,'instep meets ball without passing through it');
+ }
+});
+test('arm and leg segments keep their lengths through a sprint, celebration, throw and diving save',()=>{
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();const s=h.app.match.snapshot();
+ const length=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+ for(let i=0;i<=120;i++){
+  const t=i/120,p=s.players[6],k=s.players[11],ball={owner:null,x:k.x+10,y:k.y,z:38,vx:-280,vy:0,vz:0,lastTouch:0};
+  const run={...p,speed:110,stride:t*2*Math.PI/h.app.GAIT_CYCLE_SCALE};
+  for(const q of [run,{...p,celebration:t,cheerTime:t},{...p,throwing:true,strikePhase:'follow',strike:.3+.7*t},
+    {...k,save:1-t,saveSide:.8},{...k,save:1-t,saveSide:-.8}]){
+   const pose=h.app.playerPose(q,q.keeper?ball:null),skeleton=h.app.playerSkeleton(q,pose);
+   for(const arm of skeleton.arms){
+    closeTo(length(arm.shoulder,arm.elbow),5.95,.00001);
+    closeTo(length(arm.elbow,arm.hand),5.8,.00001);
+   }
+   for(const leg of skeleton.legs){
+    assert.ok(Math.abs(length(leg.hip,leg.knee)-8.65)<.3);
+    assert.ok(Math.abs(length(leg.knee,leg.ankle)-8.25)<.3);
+   }
+  }
+ }
+});
+test('stationary takers have a planted origin during a backwards kickoff and recover without orbiting the spot',()=>{
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();const m=h.app.match,p=m.owner;
+ function stance(){
+  const q=m.snapshot().players[p.id],pose=h.app.playerPose(q,m.ball);
+  return {origin:h.app.playerOrigin(q,pose),heading:h.app.playerHeading(q,pose)};
+ }
+ const before=stance(),spot={...m.ball};
+ assert.ok(distance(before.origin,p)>9);m.kick(p,{x:p.x+150,y:p.y,pass:true},.6);
+ while(m.pendingKick){
+  m.step(Math.min(m.pendingKick.remaining,1/120),{dx:0,dy:0});
+  const q=stance();assert.ok(distance(q.origin,before.origin)<.5);
+  closeTo(Math.cos(q.heading),Math.cos(before.heading));
+  if(m.pendingKick)closeTo(distance(m.ball,spot),0);
+ }
+ closeTo(distance(m.ball,spot),0);assert.ok(m.ball.vx>0);
+ for(let i=0;i<45;i++)m.step(1/120,{dx:0,dy:0});
+ closeTo(distance(stance().origin,p),0);
+});
+test('a keeper gathers a high save from its actual contact elevation and settles between the gloves',()=>{
+ for(const hz of [30,60,120]){
+  const h=uiHarness(html);h.chooseMode('practice');h.flush();const m=h.app.match,k=m.players[11];
+  k.x=86;k.y=FIELD.cy;k.angle=k.visualAngle=0;
+  Object.assign(m.ball,{owner:null,x:97,y:FIELD.cy,z:41,vx:-320,vy:0,vz:-90,lastTouch:0});
+  m.flight={team:0,shot:true,id:3};const before={...m.ball};
+  const high=h.app.playerPose(m.snapshot().players[k.id],before);
+  const low=h.app.playerPose(m.snapshot().players[k.id],{...before,z:0});
+  assert.ok(high.jump>4&&high.catchHigh>.9);assert.ok(low.catchLow>.9&&low.pelvis<high.pelvis);
+  m.receiveBall(k);assert.equal(m.handOwner,k.id);assert.equal(m.ball.z,0);
+  const start=h.app.keeperHeldBall(m.snapshot());closeTo(start.z,before.z);closeTo(distance(start,before),0);
+  let prior=start;
+  for(let i=0;i<hz*.25;i++){
+   m.step(1/hz,{dx:0,dy:0});const snapshot=m.snapshot(),painted=h.app.keeperHeldBall(snapshot);
+   assert.ok(painted.z>16&&Math.abs(painted.z-prior.z)<260/hz);
+   assert.equal(m.ball.z,0);prior=painted;
+  }
+  const q=m.snapshot().players[k.id],pose=h.app.playerPose(q,m.ball),world=h.app.playerWorldTransform(q,pose);
+  const hands=h.app.playerSkeleton(q,pose).arms.map(arm=>world(arm.hand));
+  const centre=[prior.x,prior.y,prior.z*physics.RULES.heightScale+physics.RULES.radius];
+  for(let j=0;j<3;j++)closeTo(centre[j],(hands[0][j]+hands[1][j])*.5);
+  m.kickoff(0);assert.equal(m.snapshot().players[k.id].caughtFrom,null);
+ }
+});
+
+function airborneBlockFixture(height=22,offset=0,direction=-1){
+ const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),p=m.players[13];
+ m.period=direction===-1?1:2;m.giveBall(m.owner);m.move=()=>{};m.offside=null;m.lastRestart=null;
+ for(const q of m.players){q.x=550;q.y=110;}
+ p.x=550+direction*250;p.y=FIELD.cy+offset;p.angle=p.visualAngle=direction>0?Math.PI:0;p.cooldown=0;
+ m.flight={id:1,team:0,shot:true,started:0,target:{x:m.goalX(0),y:FIELD.cy}};
+ Object.assign(m.ball,{owner:null,x:p.x-direction*18,y:FIELD.cy,z:height,vx:direction*520,vy:0,vz:21,lastTouch:0,lock:0});
+ return {m,p};
+}
+test('elevated shots glance off either shoulder, rebound on a square hit and clear an outfield player overhead',()=>{
+ for(const direction of [-1,1])for(const offset of [0,-3,3,6])for(const height of [22,28,39]){
+  let first;
+  for(const hz of [30,60,120,240]){
+   const {m,p}=airborneBlockFixture(height,offset,direction),initial={...m.ball};
+   for(let i=0;i<hz/10;i++)m.step(1/hz,{dx:0,dy:0});
+   const b=m.ball,hit=b.impact;
+   assert.equal(b.owner,null);assert.equal(m.phase,'playing');
+   if(height>32||offset===6){
+    assert.equal(hit,null);assert.equal(b.lastTouch,0);
+    assert.ok((b.x-p.x)*direction>25);continue;
+   }
+   assert.equal(hit.kind,'BLOCK');assert.equal(b.lastTouch,1);assert.ok(m.flight.deflected);
+   assert.equal(m.interceptions[1],1);assert.equal(p.aerialKind,'block');
+   assert.ok(hit.at>0&&hit.at<.035);
+   const incoming=ballAfter(initial,hit.at,[hit.at]);
+   closeTo(incoming.x,hit.x,.00001);closeTo(incoming.z,hit.z,.00001);
+   if(first){closeTo(hit.at,first.at,.00001);closeTo(hit.x,first.x,.002);}else first=hit;
+   if(offset===0)assert.ok(b.vx*direction<0);
+   else assert.ok(b.vy*offset<-250);
+   const speed=v=>Math.hypot(v.vx,v.vy,v.vz*physics.RULES.heightScale);
+   assert.ok(speed(b)<speed(initial)*.8);
+  }
+ }
+});
+test('a torso block handles relative player motion, restart restrictions and goalkeeper handling after a deflection',()=>{
+ const {m,p}=airborneBlockFixture(22,6);
+ const start=m.players.map(q=>({x:q.x,y:q.y}));
+ start[p.id].y=FIELD.cy-6;
+ m.ball.x=p.x+8.5;m.elapsed=1/30;
+ m.offside={team:0,ids:[9]};m.lastRestart={type:'Direct Free Kick',team:0,taker:8};
+ m.advanceLooseBall(1/30,start);
+ assert.equal(m.ball.impact.kind,'BLOCK','the player crossed the flight between both endpoint positions');
+ assert.equal(m.lastRestart,null);assert.deepEqual(m.offside,{team:0,ids:[9]});
+ const k=m.players[11];k.x=FIELD.left+32;k.y=FIELD.cy;
+ assert.ok(m.canCatch(k),'a deflection is not a deliberate teammate kick');
+ Object.assign(m.ball,{x:k.x+4,y:k.y});m.receiveBall(k);
+ assert.equal(m.handOwner,k.id);
+ for(const reason of ['offside','second']){
+  const {m,p}=airborneBlockFixture();
+  if(reason==='offside')m.offside={team:p.team,ids:[p.id]};
+  else m.lastRestart={type:'Corner Kick',team:p.team,taker:p.id};
+  m.step(1/30,{dx:0,dy:0});
+  assert.equal(m.phase,'restart');assert.equal(m.restart.type,'Indirect Free Kick');
+  assert.equal(m.restart.team,1-p.team);assert.notEqual(p.aerialKind,'block');
+ }
+});
+test('a shot block shows weight transfer at contact and preserves its impact in replay',()=>{
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();
+ const {m,p}=airborneBlockFixture(22,3);
+ const a=m.snapshot();
+ for(let i=0;i<6;i++)m.step(1/60,{dx:0,dy:0});
+ const b=m.snapshot(),hit=b.ball.impact,pose=h.app.playerPose(b.players[p.id],b.ball);
+ assert.ok(pose.block>.9);assert.ok(pose.headerSide>.5);
+ const contact=h.app.replaySample([a,b],hit.at/b.at);
+ closeTo(distance(contact.ball,hit),0);closeTo(contact.ball.z,hit.z);
+ const early=h.app.replaySample([a,b],hit.at/b.at*.9);
+ assert.equal(h.app.playerPose(early.players[p.id],early.ball).block,0);
+ const later=h.app.replaySample([a,b],.9);
+ assert.ok(h.app.playerPose(later.players[p.id],later.ball).block>.65);
+ for(let i=0;i<24;i++)m.step(1/60,{dx:0,dy:0});
+ assert.equal(h.app.playerPose(m.snapshot().players[p.id],m.ball).block,0);
+});
+test('touch pass power and target captions stay clear of the projected goal and its label in either direction',()=>{
+ for(const [width,height] of [[390,844],[333,505],[1366,768],[568,320]])for(const period of [1,2]){
+  const h=uiHarness(html),c=h.elements.get('game');
+  c.getBoundingClientRect=()=>({left:0,top:0,width,height});
+  h.chooseMode('practice');h.flush();
+  const f=placeShot(h.app.match,336,0,0,period),cam=h.app.camera;
+  cam.ready=false;h.app.render(0);
+  const start=cam.project(f.p.x,f.p.y),end=cam.project(f.p.x+f.d*40,f.p.y-30);
+  c.handlers.pointerdown(pointerEvent(h,start.x,start.y,32,'touch'));
+  c.handlers.pointermove(pointerEvent(h,end.x,end.y,32,'touch'));
+  const intent=h.app.pointerAim(h.app.drag);assert.equal(intent.shot,false);
+  h.draws.length=0;h.app.render(0);
+  const guide=h.app.goalAimGuide(f.p,intent);assert.ok(guide);
+  const tools=[];
+  for(let i=0;i<h.draws.length;i++){
+   const d=h.draws[i];
+   if(d.method!=='fillText'||!/^GOAL AIM|^PASS |^INTO SPACE/.test(d.args[0]))continue;
+   const bg=h.draws[i-1];assert.equal(bg.method,'fillRect');
+   const [left,top,w,hgt]=bg.args,rect={left,top,right:left+w,bottom:top+hgt};
+   for(const box of tools.concat(guide.reserved))assert.equal(panelOverlap(rect,box),0);
+   tools.push(rect);
+  }
+  assert.equal(tools.length,3);c.handlers.pointerup(pointerEvent(h,end.x,end.y,32,'touch'));
+  assert.equal(f.m.pendingKick.shot,false);
+ }
+});
+test('a diagonal restart leaves the ball alongside the player and reserves finite bounds for aiming',()=>{
+ for(const mode of ['practice','shootout']){
+  const h=uiHarness(html),c=h.elements.get('game');
+  c.getBoundingClientRect=()=>({left:0,top:0,width:390,height:844});h.chooseMode(mode);h.flush();
+  h.app.render(0);const m=h.app.match,shot=m.snapshot(),q=shot.players[m.owner.id];
+  const pose=h.app.playerPose(q,shot.ball),root=h.app.playerOrigin(q,pose),cam=h.app.camera;
+  const foot=cam.project(root.x,root.y),ball=cam.project(shot.ball.x,shot.ball.y);
+  assert.ok(Math.abs(foot.x-ball.x)>4*ball.scale);
+  for(const r of h.app.aimPanelObstacles())assert.ok([r.left,r.top,r.right,r.bottom].every(Number.isFinite));
+ }
+});
+
+function fixtureSound(h){
+ const played=[],stored=new Map(),contexts=[];
+ h.window.localStorage={setItem:(key,value)=>stored.set(key,value)};
+ h.window.AudioContext=class {
+  constructor(){this.state='running';this.sampleRate=24000;this.currentTime=1.8;this.destination={};contexts.push(this);}
+  createBuffer(channels,length,rate){
+   assert.equal(channels,1);const data=new Float32Array(length);
+   return {data,duration:length/rate,getChannelData:()=>data};
+  }
+  createBufferSource(){
+   return {playbackRate:{},connect(level){this.level=level;},disconnect(){},
+    start(at){this.at=at;played.push(this);},stop(){this.stopped=true;this.onended?.();}};
+  }
+  createGain(){return {gain:{},connect(){},disconnect(){}};}
+ };
+ return {played,stored,contexts};
+}
+test('sound starts on player input, tracks each real kick once and respects pause, mute and unavailable audio',()=>{
+ const h=uiHarness(html),{played,stored,contexts}=fixtureSound(h);
+ h.tick(50);h.app.render(0);assert.equal(contexts.length,0);
+ h.chooseMode('practice');h.flush();h.tick(100);
+ assert.equal(contexts.length,1);assert.equal(played.length,0);
+ h.window.handlers.keydown(keyEvent('e'));h.window.handlers.keyup(keyEvent('e'));
+ for(let i=0;i<4;i++)h.app.render(0);
+ assert.equal(played.length,0,'wind-up is silent');
+ h.tick(200);assert.equal(played.length,1);closeTo(played[0].buffer.duration,.205);
+ assert.ok(played[0].buffer.data.some(v=>Math.abs(v)>.1));
+ assert.ok(played[0].buffer.data.every(v=>v>=-1&&v<=1));
+ assert.ok(played[0].level.gain.value>0&&played[0].level.gain.value<=.24);
+ h.click('menuBtn');assert.ok(played[0].stopped);assert.equal(h.app.match.phase,'paused');
+ h.click('pauseSound');assert.equal(stored.get('cs-club-arcade:muted:v1'),'true');
+ for(const id of ['menuSound','pauseSound'])assert.equal(h.elements.get(id).getAttribute('aria-pressed'),'false');
+ h.click('restartMatch');h.flush();h.tick(400);
+ h.window.handlers.keydown(keyEvent('e'));h.tick(500);assert.equal(played.length,1);
+ h.click('menuBtn');h.window.localStorage.setItem=()=>{throw new Error('Storage disabled');};
+ h.click('pauseSound');assert.equal(played.length,2);assert.equal(contexts.length,1);
+ h.click('pauseSound');assert.ok(played[1].stopped);
+ const denied=uiHarness(html);denied.window.AudioContext=class {constructor(){throw new Error('No audio output');}};
+ denied.chooseMode('practice');denied.flush();denied.tick(100);denied.window.handlers.keydown(keyEvent('e'));denied.tick(200);
+ assert.equal(denied.app.match.passes[0],1);
+});
+test('a goal schedules its net sound at impact and does not repeat its audio on redraw or replay',()=>{
+ const h=uiHarness(html),{played,contexts}=fixtureSound(h);
+ h.chooseMode('practice');h.flush();h.tick(100);
+ const f=placeShot(h.app.match,180);f.keeper.x=550;f.keeper.y=100;
+ f.m.kick(f.p,{x:f.goal+f.d*20,y:FIELD.cy+20,shot:true,goalZ:38},.95,false);
+ let time=100;
+ for(let i=0;i<16&&f.m.phase==='playing';i++){time+=100;h.tick(time);}
+ assert.equal(f.m.phase,'goal');
+ assert.deepEqual(played.map(n=>n.buffer.duration),[.205,.29,1.45]);
+ closeTo(played[1].at,contexts[0].currentTime+h.app.goalResponse(f.m.goalEntry).hits[0].time);
+ for(let i=0;i<15;i++){time+=100;h.tick(time);h.app.render(0);h.draws.length=0;}
+ assert.equal(f.m.phase,'replay');assert.equal(played.length,3);
+ h.window.handlers.blur();assert.ok(played.every(n=>n.stopped));
+});
+test('a slow bar-to-post goal, a grazing miss and a rolling post goal keep their outcomes across simulation rates',()=>{
+ // Isolated cases from a sweep of placed shots. Some second contacts happen
+ // over 400 ms after the first, while the ball is still near the goal line.
+ for(const [x,y,tx,ty,z,power,kinds,scored] of [
+  [760.88,163.05,1052,305.58,63.85,.79,['BAR','POST'],true],
+  [171.75,118.66,48,300.66,64.72,.49,['BAR'],true],
+  [185.25852786,146.79356239,48,301.420761,63.32368165,.56866892,['BAR'],false],
+  [342.10,473.29,48,249,0,.45,['POST'],true]
+ ]){
+  let first;
+  for(const hz of [30,60,120,240]){
+   const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),p=m.players[9],target={x:tx,y:ty,shot:true,goalZ:z};
+   m.period=tx<550?1:2;p.x=x;p.y=y;m.giveBall(p);
+   const state=physics.kickBallState(p,target,power,false,null,true);
+   const r=physics.traceShot(state,m.goalX(0),null,1/hz);
+   assert.deepEqual(r.points.filter(v=>v.kind).map(v=>v.kind),kinds);
+   assert.equal(r.onTarget,scored);
+   if(scored)assert.ok(r.time-r.frame.at>.16);
+   if(first){
+    closeTo(r.time,first.time,.00001);
+    closeTo(r.frame.at,first.frame.at,.000001);
+    closeTo(r.crossing.y,first.crossing.y,.002);
+   }else first=r;
+   for(const q of m.players)q.cooldown=10;
+   m.ball=state;m.flight={id:1,team:0,shot:true,started:0,target};
+   for(let i=0;i<hz*2&&m.phase==='playing';i++){m.elapsed+=1/hz;m.advanceLooseBall(1/hz);}
+   assert.equal(m.phase,scored?'goal':'restart');
+   assert.equal(m.ball.impact.kind,kinds.at(-1));
+   if(scored){
+    closeTo(m.goalEntry.y,r.crossing.y);closeTo(m.goalEntry.z,r.crossing.z);
+    assert.deepEqual(m.score,[1,0]);
+   }
+  }
+ }
+});
+test('replay framing includes both posts, roof, net bulge and high deliveries on tall and wide screens',()=>{
+ const h=uiHarness(html),cam=h.app.camera;
+ for(const [width,height] of [[320,568],[333,505],[390,844],[412,915],[768,1024],[844,390],[1366,768],[1920,540]])
+ for(const goal of [FIELD.left,FIELD.right])for(const wing of [-1,1]){
+  cam.resize(1100,1100*height/width,width);cam.replayGoal=goal;cam.preset='gameplay';
+  const inward=goal===FIELD.left?1:-1;
+  for(let i=0;i<=180;i++){
+   const t=i/180,ball={x:goal+inward*(720*(1-t)-2),y:FIELD.cy+wing*(185*(1-t)+36),z:118*Math.sin(t*Math.PI)};
+   cam.update({players:[],ball},1/60,true);
+   const points=[[ball.x,ball.y,ball.z*physics.RULES.heightScale+physics.RULES.radius],[ball.x,ball.y,0]];
+   for(const dx of [0,-42])for(const dy of [-59,59])for(const h of [0,1]){
+    points.push([goal+dx*inward,FIELD.cy+dy,h*(dx?33:46)]);
+   }
+   for(const q of points){
+    const p=cam.project(...q);
+    assert.ok(p.x>cam.width*.04&&p.x<cam.width*.96&&p.y>cam.height*.02&&p.y<cam.height*.95);
+   }
+  }
+ }
+});
+test('coarse-pointer restarts give short instructions and leave the kickoff receiver clear',()=>{
+ const h=uiHarness(html);
+ h.window.matchMedia=()=>({matches:true});
+ const c=h.elements.get('game'),cue=h.elements.get('kickoffCue'),messages=h.elements.get('bottomMessages');
+ c.getBoundingClientRect=()=>({left:0,top:0,width:333,height:505});
+ h.chooseMode('practice');h.flush();
+ for(const period of [1,2]){
+  const m=installCueRestart(h,'Kick-off',0,period);
+  assert.equal(cue.textContent,'KICK-OFF · Hold + drag, then release to pass');
+  assert.equal(messages.classList.contains('above-kickoff'),m.direction(0)<0);
+  h.window.handlers.keydown(keyEvent('e'));advanceToContact(m);h.app.syncMatch();
+  assert.equal(messages.classList.contains('above-kickoff'),false);
+ }
+ for(const type of ['Indirect Free Kick','Penalty Kick','Throw-in','Corner Kick','Goal Kick','Direct Free Kick']){
+  installCueRestart(h,type);
+  assert.match(cue.textContent,/release/);
+  assert.doesNotMatch(cue.textContent,/Space|E pass/);
+  if(type==='Indirect Free Kick')assert.match(cue.textContent,/Another touch needed/);
+ }
+});
+test('a curling ball leaving and re-entering the pitch within one tick goes out before grazing the bar',()=>{
+ for(const mirror of [false,true])for(const hz of [30,60,120,240]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),p=m.players[9];
+  const x=value=>mirror?1100-value:value;
+  m.period=mirror?2:1;p.x=x(89.63823);p.y=135.25390;m.giveBall(p);
+  const target={x:x(48),y:364.23014,goalZ:59.97682,shot:true};
+  const launch=physics.kickBallState(p,target,.96513175,false,null,true);
+  const forecast=physics.traceShot(launch,m.goalX(0),null,1/hz);
+  assert.equal(forecast.label,'WIDE');assert.equal(forecast.frame,null);
+  closeTo(forecast.crossing.y,256.74134,.001);
+  closeTo(forecast.time,.21427258,.00001);
+  for(const q of m.players)q.cooldown=10;
+  m.ball=launch;m.flight={id:1,team:0,shot:true,started:0,target};
+  for(let i=0;i<hz&&m.phase==='playing';i++){m.elapsed+=1/hz;m.advanceLooseBall(1/hz);}
+  assert.equal(m.restart?.type,'Goal Kick');
+  assert.equal(m.ball.impact,null);
+  closeTo(m.ball.y,forecast.crossing.y);
+ }
+});
+
+function isolatedMovingShot(id,spec){
+ const m=new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),player=m.players[id];
+ for(const q of m.players)q.cooldown=q===player?0:10;
+ m.setPiece=null;m.restartGuard=null;
+ m.flight={id:1,team:0,shot:true,started:0,target:{x:48,y:FIELD.cy}};
+ m.ball={owner:null,y:FIELD.cy,z:0,vy:0,vz:0,lastTouch:0,lock:0,...spec};
+ return {m,player};
+}
+test('a low drive meets a departing defender but beats a late arrival at every simulation rate',()=>{
+ for(const hz of [30,60,120,240])for(const [offset,move,blocked] of [[5.8,120,true],[11,-120,false]]){
+  const {m,player}=isolatedMovingShot(13,{x:292,vx:550});
+  player.x=300;player.y=FIELD.cy+offset;
+  for(let i=0;i<hz/30&&!m.owner;i++){
+   const start=m.players.map(({x,y})=>({x,y}));
+   player.y+=move/hz;m.elapsed+=1/hz;m.advanceLooseBall(1/hz,start);
+  }
+  assert.equal(m.owner?.id,blocked?player.id:undefined);
+  assert.equal(m.interceptions[1],Number(blocked));
+  closeTo(m.ball.x,blocked?295.39647:310.10907,.00001);
+ }
+});
+test('a dropping shot enters the keeper’s reach from above and a parry uses the remaining fraction of a tick',()=>{
+ for(const hz of [30,60,120,240]){
+  const {m,player}=isolatedMovingShot(11,{x:95,z:49.6,vx:-500,vz:-130});
+  player.x=86;player.y=FIELD.cy;
+  for(let i=0;i<hz/30&&!m.owner;i++){m.elapsed+=1/hz;m.advanceLooseBall(1/hz);}
+  assert.equal(m.handOwner,player.id);assert.equal(m.saves[1],1);
+  closeTo(player.caughtFrom.z,48,.00001);
+  const time=(Math.sqrt(130*130+2*physics.BALL_PHYSICS.gravity*1.6)-130)/physics.BALL_PHYSICS.gravity;
+  closeTo(player.caughtFrom.x,95+500*Math.expm1(-physics.BALL_PHYSICS.air*time)/physics.BALL_PHYSICS.air,.00001);
+
+  const {m:n,player:k}=isolatedMovingShot(11,{x:108,y:FIELD.cy+16,vx:-510});
+  k.x=86;k.y=FIELD.cy;k.diveAt=-.08;
+  const from=n.snapshot();
+  for(let i=0;i<hz/30;i++){
+   n.elapsed+=1/hz;n.ball.lock=Math.max(0,n.ball.lock-1/hz);n.advanceLooseBall(1/hz);
+  }
+  assert.equal(n.ball.impact.kind,'GLOVE');assert.ok(n.flight.parry);
+  closeTo(n.flight.started,n.ball.impact.at);
+  closeTo(distance(n.ball.impact,k),18,.00001);
+  closeTo(n.ball.x,93.80293,.00001);closeTo(n.ball.y,335.51983,.00001);
+  assert.ok(n.ball.y>n.ball.impact.y&&n.ball.z>0);
+  const to=n.snapshot(),h=uiHarness(html),contact=h.app.replaySample([from,to],n.flight.started/n.elapsed);
+  closeTo(distance(contact.ball,n.ball.impact),0);
+ }
+});
+test('keepers cradle a slower placed shot and push a full-stretch drive wide across tick rates',()=>{
+ for(const hz of [30,60,120,240]){
+  const f=placeShot(new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),260);
+  f.m.kick(f.p,{x:48,y:369},.6);
+  assert.equal(finishShot(f.m,f.p,f.keeper,hz),'save');
+  assert.equal(f.m.handOwner,f.keeper.id);
+  const {m,events}=keeperParryShot(0,1,'practice',40,hz);
+  assert.equal(events.length,1);assert.equal(events[0].ball.impact.kind,'GLOVE');
+  assert.equal(m.restart?.type,'Corner Kick');assert.equal(m.restart.team,0);
+  assert.equal(m.saves[1],1);
+ }
+});
+
+function keeperRig(app,s,id){
+ const p=s.players[id],pose=app.playerPose(p,s.ball),rig=app.playerSkeleton(p,pose);
+ const world=app.playerWorldTransform(p,pose,rig),hands=rig.arms.map(a=>world(a.hand));
+ const centre=hands[0].map((x,i)=>(x+hands[1][i])/2);
+ const gap=b=>Math.hypot(centre[0]-b.x,centre[1]-b.y,centre[2]-b.z*physics.RULES.heightScale-physics.RULES.radius);
+ return {gap,pose,centre,joints:[world([0,.2,33+pose.pelvis]),world([0,0,17+pose.pelvis]),...hands,...rig.legs.map(l=>world(l.ankle))]};
+}
+test('both gloves meet the true shot at contact and carry the ball through low and jumping saves',()=>{
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();
+ for(const team of [0,1])for(const period of [1,2])for(const height of [0,20,44])for(const hz of [30,60,120]){
+  const {m,p,keeper,goal,d}=placeShot(new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),240,0,team,period);
+  m.kick(p,{x:goal+d*20,y:FIELD.cy,goalZ:height,shot:true},1);
+  for(let i=0;i<hz&&m.handOwner===null;i++)m.step(1/hz,{dx:0,dy:0});
+  assert.equal(m.handOwner,keeper.id);
+  const at=m.snapshot(),save=keeperRig(h.app,at,keeper.id);
+  assert.ok(save.gap(keeper.caughtFrom)<.06);
+  if(height===44)assert.ok(save.joints[4][2]>5&&save.joints[5][2]>5,'both boots leave the ground');
+  if(!height)assert.ok(save.centre[2]<2,'the low collection starts at turf level');
+  for(let i=0;i<hz*.25;i++){
+   const s=m.snapshot(),before=JSON.stringify(s),rig=keeperRig(h.app,s,keeper.id);
+   assert.ok(rig.gap(h.app.keeperHeldBall(s))<.08);
+   assert.equal(JSON.stringify(s),before);
+   m.step(1/hz,{dx:0,dy:0});
+  }
+ }
+});
+test('a diving keeper reaches a parry and recovers smoothly when a lob goes overhead',()=>{
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();
+ for(const [offset,height] of [[40,0],[0,47],[0,48],[20,50],[35,47],[45,40],[60,0]]){
+  const {m,p,keeper,goal,d}=placeShot(new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),240);
+  m.kick(p,{x:goal+d*20,y:FIELD.cy+offset,goalZ:height,shot:true},1);
+  let prior=null,parry=null,record;
+  for(let i=0;i<65&&m.phase==='playing';i++){
+   m.step(1/60,{dx:0,dy:0});
+   const shot=m.snapshot(),rig=keeperRig(h.app,shot,keeper.id);
+   if(prior)for(const [index,a] of rig.joints.entries()){
+    const gap=Math.hypot(...a.map((x,j)=>x-prior.joints[index][j]));
+    assert.ok(gap<7.5,'no single-frame jump at contact or on the way down');
+   }
+   if(!parry&&m.flight?.parry){
+    parry=m.ball.impact;
+    assert.ok(rig.gap(parry)<.08,'gloves reached the parry point');
+    const replay=h.app.replaySample([record,shot],(parry.at-record.at)/(shot.at-record.at));
+    assert.ok(keeperRig(h.app,replay,keeper.id).gap(parry)<.08);
+   }
+   prior=rig;record=shot;
+  }
+  if(offset===40)assert.ok(parry);
+  m.kickoff(0);
+  const k=m.snapshot().players[keeper.id];assert.equal(k.glovePlan,null);assert.equal(k.parryFrom,null);
+ }
+});
+
+test('a live kickoff receiver can settle but cannot freeze the opposing marker outside tackle range',()=>{
+ for(const hz of [30,60,120])for(const mode of ['cup','local'])for(const team of mode==='cup'?[0]:[0,1])for(const period of [1,2]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[10],mode,23);
+  m.period=period;m.kickoff(team);
+  const idle={dx:0,dy:0},control=mode==='local'?{teams:[idle,idle]}:idle;
+  const receiver=m.bestPass(m.owner,true);
+  assert.ok(m.kick(m.owner,receiver,.6,false));
+  let received=null,challenged=false;
+  for(let i=0;i<6*hz;i++){
+   m.step(1/hz,control);
+   if(m.owner===receiver&&received==null)received=m.elapsed;
+   if(received!=null&&m.elapsed-received<.79)assert.equal(m.owner,receiver,'first touch remains protected');
+   if(m.tackles){
+    const marker=m.owner;
+    assert.equal(marker.team,1-team);
+    assert.ok(distance(marker,receiver)<25&&distance(marker,m.ball)<18,'a real approach reaches the ball');
+    assert.ok(marker.tackleAt===m.elapsed&&marker.cooldown>0);
+    challenged=true;break;
+   }
+  }
+  assert.ok(received!=null&&challenged,JSON.stringify({mode,team,period,hz}));
+  assert.equal(m.passes[team],1);
+  assert.deepEqual(m.fouls,[0,0]);
+ }
+});
+
+test('a presser works around the shielding hip and can challenge along the line without charging through the carrier',()=>{
+ for(const hz of [30,60,120])for(const [x,y,angle] of [
+  [550,FIELD.cy,0],[550,FIELD.top+12,-Math.PI/2],[550,FIELD.bottom-12,Math.PI/2],
+  [FIELD.left+12,FIELD.cy,Math.PI],[FIELD.right-12,FIELD.cy,0],
+  [FIELD.left+12,FIELD.top+12,-3*Math.PI/4],[FIELD.right-12,FIELD.bottom-12,Math.PI/4]
+ ]){
+  const m=new SoccerMatch(NATIONS[0],NATIONS[10],'practice',23),carrier=m.players[6],marker=m.players[20];
+  Object.assign(carrier,{x,y,angle});
+  Object.assign(marker,{x:x-55*Math.cos(angle),y:y-55*Math.sin(angle)});
+  m.giveBall(carrier);
+  // Start after the protected first touch with only the designated presser nearby.
+  carrier.held=2;carrier.receiveAt=-2;m.protection=0;
+  for(const p of m.players)if(p!==carrier&&p!==marker){p.x=x<600?925:160;p.y=200+p.slot*17;}
+  let near=Infinity;
+  for(let i=0;i<4*hz&&m.owner===carrier;i++){
+   const old={x:marker.x,y:marker.y};
+   m.step(1/hz,{dx:0,dy:0});
+   near=Math.min(near,distance(marker,carrier));
+   assert.ok(distance(marker,old)<110/hz,'no snap around the carrier');
+   assert.ok(marker.x>=FIELD.left&&marker.x<=FIELD.right&&marker.y>=FIELD.top&&marker.y<=FIELD.bottom);
+  }
+  assert.equal(m.tackles,1,JSON.stringify({x,y,angle,hz,phase:m.phase,near}));
+  assert.equal(m.owner?.id,marker.id);
+  assert.ok(near>11.9,'the presser goes around the body');
+  assert.deepEqual(m.fouls,[0,0]);
+ }
+});
+
+test('an immediate pass or clearance after a catch keeps the ball and body in place on the input frame',()=>{
+ const h=uiHarness(html);h.chooseMode('practice');h.flush();
+ const idle={dx:0,dy:0};
+ for(const hz of [30,60,120])for(const height of [0,44])for(const wait of [0,1/15,.25])for(const shot of [false,true]){
+  const {m,p,keeper:k,goal,d}=placeShot(new SoccerMatch(NATIONS[0],NATIONS[2],'practice'),240,0,1,1);
+  assert.ok(m.kick(p,{x:goal+d*20,y:FIELD.cy+22,goalZ:height,shot:true},.8));
+  for(let i=0;i<hz&&m.handOwner===null;i++)m.step(1/hz,idle);
+  assert.equal(m.handOwner,k.id);
+  for(let i=0;i<Math.round(wait*hz);i++)m.step(1/hz,idle);
+  const held=m.snapshot(),ball=h.app.keeperHeldBall(held),rig=keeperRig(h.app,held,k.id),at=m.elapsed;
+  const target=shot?{x:m.goalX(0)-20,y:FIELD.cy}:m.bestPass(k,true);
+  assert.ok(m.kick(k,target,.6));
+  assert.equal(m.kick(k,target,.6),false);
+  const start=m.snapshot();
+  assert.deepEqual(h.app.keeperHeldBall(start),ball);
+  assert.deepEqual(keeperRig(h.app,start,k.id).joints,rig.joints);
+  const duration=Math.max(shot?.14:.075,.24-(at-k.receiveAt));
+  assert.ok(Math.abs(m.pendingKick.duration-duration)<1e-8);
+  let last=ball;
+  for(let i=0;m.pendingKick&&i<=hz*.25+1;i++){
+   m.step(Math.min(1/hz,m.pendingKick.remaining),idle);
+   const b=h.app.keeperHeldBall(m.snapshot());
+   const travelled=Math.hypot(b.x-last.x,b.y-last.y,(b.z-last.z)*physics.RULES.heightScale);
+   assert.ok(travelled<420/hz,'continuous delivery from gloves to boot');
+   last=b;
+  }
+  assert.ok(Math.abs(m.elapsed-at-duration)<1e-8);
+  assert.equal(m.handOwner,null);assert.equal(m.passes[0]+m.shots[0],1);
+  assert.equal(m.ball.owner,null);assert.deepEqual(last,m.ball);
+  assert.deepEqual(h.app.keeperHeldBall(held),ball,'the original save is still available in replay');
  }
 });
