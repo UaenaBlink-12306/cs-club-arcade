@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs'
 
 const html=readFileSync(new URL('../public/soccer-skills/index.html',import.meta.url),'utf8')
 const engine=html.split('// BEGIN SOCCER ENGINE')[1].split('// END SOCCER ENGINE')[0]
-const {SoccerMatch,NATIONS,FIELD,distance,WorldCup,groupTable,compareRecords,cupWinner,cupLoser,THIRD_ALLOCATIONS,roundOf32,tracePass,kickBallState:launchState}=new Function(engine+
-  ';return {SoccerMatch,NATIONS,FIELD,distance,WorldCup,groupTable,compareRecords,cupWinner,cupLoser,THIRD_ALLOCATIONS,roundOf32,tracePass,kickBallState};')()
+const {SoccerMatch,NATIONS,FIELD,distance,WorldCup,groupTable,compareRecords,cupWinner,cupLoser,THIRD_ALLOCATIONS,roundOf32,kickBallState:launchState}=new Function(engine+
+  ';return {SoccerMatch,NATIONS,FIELD,distance,WorldCup,groupTable,compareRecords,cupWinner,cupLoser,THIRD_ALLOCATIONS,roundOf32,kickBallState};')()
 
 
 function uiHarness(html,storage){
@@ -14,11 +14,21 @@ function uiHarness(html,storage){
   // for every match. SVG references are checked against the full source below.
   html=html.replace(/<svg [^>]*width="0" height="0" aria-hidden="true"[^>]*>[\s\S]*?<\/svg>/,'');
   const elements=new Map(),timers=new Map(),timerDelays=[];let tid=0,animation=null;const draws=[];
+  const drawnPaths=[];let whitePath=null;
   const drawing=new Proxy({}, {get:(_,key)=>key==='canvas'?{}:key==='createLinearGradient'?(()=>({addColorStop(){}})):((...args)=>{
     if(args.some(v=>typeof v==='number'&&!Number.isFinite(v)))throw Error('Nonfinite canvas '+String(key));
     if((key==='arc'||key==='ellipse')&&args[2]<0)throw Error('Negative radius');
-    draws.push({method:key,args});
-  }),set:()=>true});
+    const op={method:key,args};draws.push(op);
+    if(whitePath){
+      if(key==='restore')whitePath=null;
+      else whitePath.ops.push(op);
+    }
+  }),set:(_,key,value)=>{
+    if(key==='strokeStyle'&&value==='#ffffff'){
+      whitePath={ops:[]};drawnPaths.push(whitePath);
+    }else if(whitePath)whitePath[key]=value;
+    return true;
+  }});
   function element(id,dataset={}){
     const classes=new Set(),attributes=new Map();return {id,dataset,textContent:'',style:{},title:'',tagName:'BUTTON',handlers:{},
       classList:{toggle:(key,on)=>{if(on)classes.add(key);else classes.delete(key);},add:key=>classes.add(key),remove:key=>classes.delete(key),contains:key=>classes.has(key)},
@@ -38,14 +48,43 @@ function uiHarness(html,storage){
     querySelectorAll:selector=>selector==='[data-go]'?go:selector==='[data-penalty]'?penalties:[],
     addEventListener(type,cb){this.handlers[type]=cb;}};
   const window={handlers:{},addEventListener(type,cb){this.handlers[type]=cb;}};
-  const script='let drawnBall=null;const drawnPlayers=new Map(),drawnMarkers=new Map();const drawnPaths=[];let drawnAim=null,drawnForecast=null,drawnIndicatorShot=null;\n'+html.match(/<script>([\s\S]*?)<\/script>/)[1].replace('function drawBall(b){','function drawBall(b){drawnBall={...b};').replace('function drawPlayer(p,marker,ball){','function drawPlayer(p,marker,ball){drawnPlayers.set(p.id,{...p});drawnMarkers.set(p.id,{...marker});').replace('function groundPath(points,fill,stroke,width=2){',"function groundPath(points,fill,stroke,width=2){if(stroke==='#30efff')drawnPaths.push(points.map(p=>p.slice()));").replace('function drawPlayerAimHUD(p,intent,forecast){','function drawPlayerAimHUD(p,intent,forecast){drawnAim={p:{...p},intent};').replace('function drawShotForecast(prediction){','function drawShotForecast(prediction){drawnForecast=prediction;').replace('function drawControlledIndicators(shot){','function drawControlledIndicators(shot){drawnIndicatorShot=shot;');
+  const script='let drawnBall=null;const drawnPlayers=new Map(),drawnMarkers=new Map();let drawnIndicatorShot=null;\n'+html.match(/<script>([\s\S]*?)<\/script>/)[1].replace('function drawBall(b){','function drawBall(b){drawnBall={...b};').replace('function drawPlayer(p,marker,ball){','function drawPlayer(p,marker,ball){drawnPlayers.set(p.id,{...p});drawnMarkers.set(p.id,{...marker});').replace('function drawControlledIndicators(shot){','function drawControlledIndicators(shot){drawnIndicatorShot=shot;');
   const app=new Function('document','window','setTimeout','clearTimeout','requestAnimationFrame','localStorage',
-    script+'\nreturn {get drawnBall(){return drawnBall},drawnPlayers,drawnMarkers,drawnPaths,get drawnAim(){return drawnAim},get drawnForecast(){return drawnForecast},get drawnIndicatorShot(){return drawnIndicatorShot},localShotIntent,localShotPreview,localScreenDirection,localMovement,netSample,netOffset,goalResponse,playerOrigin,playerHeading,ballSample,goalCelebrationFrame,interpolateLiveFrame,liveRenderSample,interpolateDribbleBall,replayDribbleBall,get match(){return match},get view(){return view},get round(){return round},get champion(){return champion},get drag(){return drag},setTeam,startMatch,syncMatch,continueCup,frame,camera,render,point,playerPose,playerSkeleton,playerMesh,playerWorldTransform,keeperHeldBall,outfieldControlledBall,gaitAmplitude,GAIT_CYCLE_SCALE,playerMarkers,input,bracketMarkup,WorldCup,get cup(){return cup},displayCupPage,openCup,tracePass,kickBallState,groupTable,opponentFor,replaySample,goalAimGuide,pointerAim,shotForecast,aimPanelObstacles,matchKits,currentKits,kitContrast,edgePointer,controlEdgeObstacles,controlledIndicators,drawControlledIndicators};'
+    script+'\nreturn {get drawnBall(){return drawnBall},drawnPlayers,drawnMarkers,get drawnIndicatorShot(){return drawnIndicatorShot},localShotIntent,localShotPreview,localScreenDirection,localMovement,netSample,netOffset,goalResponse,playerOrigin,playerHeading,ballSample,goalCelebrationFrame,interpolateLiveFrame,liveRenderSample,interpolateDribbleBall,replayDribbleBall,get match(){return match},get view(){return view},get round(){return round},get champion(){return champion},get drag(){return drag},setTeam,startMatch,syncMatch,continueCup,frame,camera,render,point,playerPose,playerSkeleton,playerMesh,playerWorldTransform,keeperHeldBall,outfieldControlledBall,gaitAmplitude,GAIT_CYCLE_SCALE,playerMarkers,input,bracketMarkup,WorldCup,get cup(){return cup},displayCupPage,openCup,kickBallState,groupTable,opponentFor,replaySample,goalDragProjection,pointerAim,aimPanelObstacles,matchKits,currentKits,kitContrast,edgePointer,controlEdgeObstacles,controlledIndicators,drawControlledIndicators};'
   )(document,window,(fn,delay)=>{timerDelays.push(delay);timers.set(++tid,fn);return tid;},id=>timers.delete(id),fn=>{animation=fn;},storage);
+  app.drawnPaths=drawnPaths;
   return {app,elements,go,penalties,document,window,draws,timerDelays,flush(){let n=0;while(timers.size&&n++<50){const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}},
     flushUntilMatch(){let n=0;while(!app.match&&timers.size&&n++<50){const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}assert.equal(app.view,'match');},
     tick(t){animation(t);},click(id){elements.get(id).onclick();},
     chooseMode(mode){go.find(e=>e.dataset.go===mode).onclick();}};
+}
+// Check shots numerically without asking the renderer to predict or draw one.
+function inspectShot(h){
+ const {match:m,drag}=h.app;
+ if(m?.phase!=='playing')return null;
+ const intent=m.pendingKick||(drag?.armed&&m.ball.owner===drag.player?h.app.pointerAim(drag):h.app.localShotPreview());
+ return intent?.shot?m.previewKick(m.owner,intent.target,intent.power,intent.loft):null;
+}
+function noHints(h){
+ assert.ok(!h.draws.some(d=>d.method==='setLineDash'&&d.args[0].length),'no dashed trajectory');
+ assert.ok(!h.draws.some(d=>d.method==='fillText'&&/IF CLEAR|GOAL AIM|INTO SPACE|^PASS |^CHIP |^LOFT |^SHOT |^THROW ·/.test(String(d.args[0]))),'no predictions, power meters or receiver callouts');
+}
+function checkLine(h,tip,origin){
+ noHints(h);
+ assert.equal(h.app.drawnPaths.length,1,'exactly one white path');
+ const path=h.app.drawnPaths[0],width=path.lineWidth*h.elements.get('game').getBoundingClientRect().width/1100;
+ assert.ok(width>=2.19&&width<=3.01,'consistent width at different resolutions');
+ assert.equal(path.lineCap,'round');
+ assert.deepEqual(path.ops.map(d=>d.method),['beginPath','moveTo','lineTo','stroke']);
+ const [start,end]=path.ops.slice(1,3).map(d=>({x:d.args[0],y:d.args[1]}));
+ const player=h.app.drawnPlayers.get(h.app.drag?.player??h.app.match.active);
+ assert.ok(distance(start,origin??h.app.camera.project(player.x,player.y))<1e-6,'line starts at the displayed player');
+ assert.ok(distance(end,tip)<1e-6,'line ends at the drag tip without snapping to a player or goal');
+}
+function aimFrame(h,tip,dt=0){
+ h.draws.length=0;h.app.drawnPaths.length=0;h.app.render(dt);
+ if(tip)checkLine(h,tip);
+ else{noHints(h);assert.equal(h.app.drawnPaths.length,0,'no line without active aim');}
 }
 
 // Legacy interaction checks wait for the intentional wind-up before checking flight.
@@ -2316,7 +2355,7 @@ test('pointer helper maps logical projection coordinates to CSS pixels independe
  const expected={x:730,y:900},event=pointerEvent(h,expected.x,expected.y,1,'touch'),actual=h.app.point(event);
  assert.ok(Math.abs(actual.x-expected.x)<.001);assert.ok(Math.abs(actual.y-expected.y)<.001);
 });
-test('a short goal-directed mouse or touch drag becomes a shot, shows power and scores through flight',()=>{
+test('a short white line ends at the mouse or touch point and still sends a scoring shot past it',()=>{
  for(const rect of [{width:1280,height:720},{width:500,height:745}])for(const period of [1,2]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:13,top:47,...rect});
   h.window.devicePixelRatio=2;h.chooseMode('practice');h.flush();
@@ -2326,7 +2365,7 @@ test('a short goal-directed mouse or touch drag becomes a shot, shows power and 
   const end={x:from.x+(net.x-from.x)/n*length,y:from.y+(net.y-from.y)/n*length};
   const type=rect.width===500?'touch':'mouse';
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y,11,type));c.handlers.pointermove(pointerEvent(h,end.x,end.y,11,type));
-  h.draws.length=0;h.app.render(0);assert.ok(h.draws.some(d=>d.method==='fillText'&&String(d.args[0]).startsWith('SHOT ')));
+  aimFrame(h,end);
   c.handlers.pointerup(pointerEvent(h,end.x,end.y,11,type));
   assert.ok(f.m.pendingKick.shot);assert.ok(Math.abs(f.m.pendingKick.target.x-f.goal)<25);
   assert.equal(f.m.shots[0],0);assert.equal(finishShot(f.m,f.p,f.keeper),'goal');
@@ -2487,7 +2526,7 @@ test('an immediate wide-position shot keeps the carrier visible while contact lo
  }
 });
 
-test('off-screen goal guidance is visible on the first shot-capable frame and its post rays are exact',()=>{
+test('an off-screen goal accepts short drag shots without drawing a miniature goal or extending the line',()=>{
  for(const rect of [{width:1100,height:620},{width:500,height:745}])
  for(const period of [1,2])for(const offset of [-118,122]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,...rect});
@@ -2499,16 +2538,16 @@ test('off-screen goal guidance is visible on the first shot-capable frame and it
   const end={x:origin.x+(goal.x-origin.x)/n*len,y:origin.y+(goal.y-origin.y)/n*len};
   c.handlers.pointerdown(pointerEvent(h,origin.x,origin.y));c.handlers.pointermove(pointerEvent(h,end.x,end.y));
   const intent=h.app.pointerAim(h.app.drag);assert.ok(intent.shot);
-  const guide=h.app.goalAimGuide(f.p,intent);assert.ok(guide,'guide must exist immediately, without camera settlement');
-  h.app.render(0);
-  assert.ok(h.draws.some(d=>d.method==='fillText'&&d.args[0]==='GOAL AIM'),'first SHOT frame must draw its guide');
-  for(const [marker,y] of [[guide.a,264],[guide.b,372]]){
+  const guide=h.app.goalDragProjection(f.p);assert.ok(guide,'short drags must work before the camera settles');
+  aimFrame(h,end);
+  const project=y=>{const q=cam.project(f.goal,y);return {x:origin.x+(q.x-origin.x)*guide.scale,y:origin.y+(q.y-origin.y)*guide.scale};};
+  for(const [marker,y] of [[project(264),264],[project(372),372]]){
    assert.ok(marker.x>0&&marker.x<cam.width&&marker.y>0&&marker.y<cam.height);
    const actual=cam.project(f.goal,y),dx=marker.x-guide.origin.x,dy=marker.y-guide.origin.y;
    assert.ok(Math.abs(dx*(actual.y-guide.origin.y)-dy*(actual.x-guide.origin.x))<.00001);
   }
   for(const fraction of [.1,.5,.9]){
-   const marker={x:guide.a.x+(guide.b.x-guide.a.x)*fraction,y:guide.a.y+(guide.b.y-guide.a.y)*fraction};
+   const marker=project(264+108*fraction);
    const aim=h.app.pointerAim(h.app.drag,(marker.x-origin.x)*3,(marker.y-origin.y)*3);
    assert.ok(aim.shot);const crossing=f.p.y+(aim.target.y-f.p.y)*(f.goal-f.p.x)/(aim.target.x-f.p.x);
    assert.ok(crossing>264&&crossing<372,'aim between visible markers must cross between real posts');
@@ -2517,7 +2556,7 @@ test('off-screen goal guidance is visible on the first shot-capable frame and it
   advanceToContact(f.m);assert.equal(f.m.shots[0],1,JSON.stringify({period,offset,rect,phase:f.m.phase,event:f.m.event,owner:f.m.ball.owner}));
  }
 });
-test('rapid held approaches show the goal or exact post guidance on every SHOT frame before release',()=>{
+test('rapid held approaches keep the same aiming range as the goal comes into view',()=>{
  for(const rect of [{width:1100,height:620},{width:500,height:745}])
  for(const period of [1,2]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,...rect});
@@ -2536,7 +2575,7 @@ test('rapid held approaches show the goal or exact post guidance on every SHOT f
     shotFrames++;if(firstRange===null)firstRange=Math.abs(f.goal-f.p.x);
     const unit=cam.width/rect.width,points=[264,372].flatMap(y=>[0,44].map(z=>cam.project(f.goal,y,z)));
     const visible=points.every(p=>p.x>=14*unit&&p.x<=cam.width-14*unit&&p.y>=14*unit&&p.y<=cam.height-14*unit);
-    assert.ok(visible||h.app.goalAimGuide(f.p,intent),'SHOT must never depend on a future camera position');
+    assert.ok(visible||h.app.goalDragProjection(f.p),'SHOT must never depend on a future camera position');
    }
   }
   assert.ok(shotFrames>60&&firstRange>350,'check begins at shot availability, not after settlement');
@@ -2544,21 +2583,21 @@ test('rapid held approaches show the goal or exact post guidance on every SHOT f
   advanceToContact(f.m);assert.equal(f.m.shots[0],1);
  }
 });
-test('goal guidance respects possession, both local sides, misses and replay visibility',()=>{
+test('idle players, opponents, local shots and replays never display suggested aims',()=>{
  const h=localHarness(),m=h.app.match,c=h.app.camera;
  for(const team of [0,1])for(const period of [1,2]){
   const f=placeShot(m,359,0,team,period);c.update(m.snapshot(),0,false,true);
-  const guide=h.app.goalAimGuide(f.p,{shot:true,target:{x:f.goal+f.d*20,y:FIELD.cy+120}});
-  assert.ok(guide&&guide.wide&&guide.aim);
-  m.phase='replay';assert.equal(h.app.goalAimGuide(f.p),null);m.phase='playing';
-  m.setPiece='Throw-in';assert.equal(h.app.goalAimGuide(f.p),null);m.setPiece=null;
-  const snap={...m.snapshot(),shootingGoal:f.goal};f.p.x=f.goal-f.d*180;m.ball.x=f.p.x;
+  aimFrame(h,null);
+  m.phase='replay';aimFrame(h,null);m.phase='playing';
+  m.setPiece='Throw-in';aimFrame(h,null);m.setPiece=null;
+  f.p.x=f.goal-f.d*180;m.ball.x=f.p.x;
   for(let i=0;i<300;i++)c.update({...m.snapshot(),shootingGoal:f.goal},1/60);
-  assert.equal(h.app.goalAimGuide(f.p),null,'guide clears when the whole goal is visible');
+  assert.equal(h.app.goalDragProjection(f.p),null,'no scaled shot area when the whole goal is visible');
+  aimFrame(h,null);
  }
  const solo=uiHarness(html);solo.chooseMode('practice');solo.flush();
  const f=placeShot(solo.app.match,359,0,1);solo.app.camera.update(f.m.snapshot(),0,false,true);
- assert.equal(solo.app.goalAimGuide(f.p),null,'opponent possession must not advertise player aim guidance');
+ assert.equal(solo.app.goalDragProjection(f.p),null);aimFrame(solo,null);
 });
 
 test('a nearby team-mate beside the launch path no longer traps a fast shot at contact',()=>{
@@ -2599,7 +2638,7 @@ test('pointer preview, pending kick and contact agree for a goal, save, wide mis
   const end={x:from.x+(dest.x-from.x)/n*length,y:from.y+(dest.y-from.y)/n*length};
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y));c.handlers.pointermove(pointerEvent(h,end.x,end.y));
   const preview=h.app.pointerAim(h.app.drag);assert.equal(preview.shot,outcome!=='pass');
-  const guide=h.app.goalAimGuide(f.p,preview);if(guide&&preview.shot)assert.equal(guide.wide,outcome==='miss');
+  aimFrame(h,end);
   c.handlers.pointerup(pointerEvent(h,end.x,end.y));assert.equal(f.m.pendingKick.shot,preview.shot);
   if(outcome==='pass'){
    advanceToContact(f.m);assert.equal(f.m.passes[0],1);assert.equal(f.m.shots[0],0);
@@ -2618,16 +2657,24 @@ test('a deliberately far-wide pointer ray stays a pass in preview and at contact
  c.handlers.pointerup(pointerEvent(h,end.x,end.y));assert.equal(f.m.pendingKick.shot,false);
  advanceToContact(f.m);assert.equal(f.m.passes[0],1);assert.equal(f.m.shots[0],0);
 });
-test('goal aim label avoids a nearby player while post markers retain exact rays and contrast backing',()=>{
- const h=uiHarness(html);h.chooseMode('practice');h.flush();const f=placeShot(h.app.match,359),cam=h.app.camera;
- cam.update(f.m.snapshot(),0,false,true);const initial=h.app.goalAimGuide(f.p),q=f.m.players[6];
- const body=cam.unproject(initial.title.x,initial.title.y);q.x=body.x;q.y=body.y;
- const guide=h.app.goalAimGuide(f.p);assert.ok(guide.title.overlap===0);
- assert.ok(Math.hypot(guide.title.x-initial.title.x,guide.title.y-initial.title.y)>10);
- assert.ok(Math.hypot(guide.a.x-initial.a.x,guide.a.y-initial.a.y)<.00001,'moving text must not distort post rays');
- h.draws.length=0;h.app.render(0);
- assert.ok(h.draws.some(d=>d.method==='arc'&&Math.abs(d.args[2]-6*guide.unit)<.00001),'post dots need a dark contrast disc');
- assert.ok(h.draws.some(d=>d.method==='fillRect'&&Math.abs(d.args[2]-guide.title.width)<.00001),'label needs an opaque backing');
+test('the only added canvas artwork at kick-off is the same straight stroke for ground, chip and loft',()=>{
+ for(const [width,height] of [[1280,720],[390,844],[2180,1312]]){
+  const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:15,top:36,width,height});
+  h.chooseMode('practice');h.flush();const m=h.app.match,cam=h.app.camera,p=m.owner,r=m.players[6];
+  h.app.render(0);aimFrame(h,null);const idle=h.draws.slice();
+  const from=cam.project(p.x,p.y);
+  c.handlers.pointerdown(pointerEvent(h,from.x,from.y));aimFrame(h,null);
+  for(const z of [0,12,21,7,0]){
+   const end=cam.project(r.x,r.y,z);
+   c.handlers.pointermove(pointerEvent(h,end.x,end.y));
+   aimFrame(h,end);
+   const i=h.draws.indexOf(h.app.drawnPaths[0].ops[0]);
+   assert.deepEqual(h.draws.slice(i-1,i+5).map(d=>d.method),['save','beginPath','moveTo','lineTo','stroke','restore']);
+   assert.deepEqual([...h.draws.slice(0,i-1),...h.draws.slice(i+5)],idle,'no new dot, ring, target, extra line or panel anywhere else');
+  }
+  c.handlers.pointercancel(pointerEvent(h,from.x,from.y));aimFrame(h,null);
+  assert.deepEqual(h.draws,idle);assert.equal(m.pendingKick,null);
+ }
 });
 
 function offsideInvolvementFixture(team=0,period=1,shot=true){
@@ -2782,7 +2829,7 @@ test('whole-ball post margin and airborne high misses are reported honestly',()=
  for(const p of m.players){p.x=550;p.y=110;}m.move=()=>{};
  Object.assign(m.ball,{owner:null,x:f.goal-f.d*60,y:318,z:100,vx:f.d*400,vy:0,vz:0,lock:0,lastTouch:0});
  m.flight={team:0,shot:true,target:{x:f.goal,y:318}};m.offside=null;
- const forecast=h.app.shotForecast();assert.equal(forecast.label,'HIGH');assert.equal(forecast.onTarget,false);
+ const forecast=physics.traceShot(m.ball,m.goalX(0),m.lastRestart);assert.equal(forecast.label,'HIGH');assert.equal(forecast.onTarget,false);
  for(let i=0;i<60&&m.phase==='playing';i++)m.step(1/120,{dx:0,dy:0});
  assert.equal(m.phase,'restart');assert.equal(m.restart.type,'Goal Kick');assert.equal(m.score[0],0);
 });
@@ -2795,13 +2842,13 @@ test('moving-camera pointer preview agrees with release and remains fixed during
   for(let i=0;i<12;i++){
    cam.x+=f.d*1.2;cam.y+=.5;
    h.app.render(1/60);last=cam.project(f.goal,363,1.5);
-   c.handlers.pointermove(pointerEvent(h,last.x,last.y));forecast=h.app.shotForecast();h.draws.length=0;
+   c.handlers.pointermove(pointerEvent(h,last.x,last.y));forecast=inspectShot(h);h.draws.length=0;
    assert.ok(forecast?.crossing);assert.equal(forecast.label,'LOW');
   }
   c.handlers.pointerup(pointerEvent(h,last.x,last.y));assert.ok(f.m.pendingKick.shot);
-  const released=h.app.shotForecast();assert.ok(distance(released.crossing,forecast.crossing)<.00001);assert.ok(Math.abs(released.crossing.z-forecast.crossing.z)<.00001);
+  const released=inspectShot(h);assert.ok(distance(released.crossing,forecast.crossing)<.00001);assert.ok(Math.abs(released.crossing.z-forecast.crossing.z)<.00001);
   cam.x+=30;cam.y-=25;cam.zoom*=.95;
-  const afterCamera=h.app.shotForecast();assert.ok(distance(afterCamera.crossing,released.crossing)<.00001);
+  const afterCamera=inspectShot(h);assert.ok(distance(afterCamera.crossing,released.crossing)<.00001);
   assert.equal(finishShot(f.m,f.p,f.keeper),'goal');
  }
 });
@@ -2867,7 +2914,7 @@ test('an on-target forecast remains a prediction when a real defender blocks the
  assert.equal(m.owner?.id,defender.id);assert.deepEqual(m.score,[0,0]);
 });
 
-test('player shot forecast clears the selection arrow and paints after players in desktop and portrait',()=>{
+test('shots and deliberate misses use the same single line in both directions and orientations',()=>{
  for(const rect of [{width:1100,height:620},{width:500,height:745}])for(const period of [1,2])for(const aim of [45,90]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,...rect});
   h.chooseMode('practice');h.flush();const f=placeShot(h.app.match,180,0,0,period),cam=h.app.camera;
@@ -2875,20 +2922,12 @@ test('player shot forecast clears the selection arrow and paints after players i
   const from=cam.project(f.p.x,f.p.y),goal=cam.project(f.goal,318+aim),n=Math.hypot(goal.x-from.x,goal.y-from.y),length=Math.min(cam.width*.32,cam.height*.32,n*.52);
   const end={x:from.x+(goal.x-from.x)/n*length,y:from.y+(goal.y-from.y)/n*length};
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y));c.handlers.pointermove(pointerEvent(h,end.x,end.y));
-  const before=h.app.shotForecast(),state=JSON.stringify(f.m.snapshot());
+  const before=inspectShot(h),state=JSON.stringify(f.m.snapshot());
   h.draws.length=0;h.app.render(0);
   assert.equal(JSON.stringify(f.m.snapshot()),state,'HUD layout must not change the simulation');
-  assert.ok(distance(before.crossing,h.app.shotForecast().crossing)<.00001,'HUD layout must not change aim');
-  const power=h.draws.findIndex(d=>d.method==='fillText'&&String(d.args[0]).startsWith('SHOT '));
-  assert.ok(power>=0);const text=h.draws[power].args,unit=1100/rect.width;
-  const forecast=h.draws.findIndex(d=>d.method==='fillText'&&String(d.args[0]).includes('IF CLEAR')&&Math.abs(d.args[1]-text[1])<.001&&Math.abs(d.args[2]-text[2]-24*unit)<.001);
-  assert.ok(forecast>power,'the player-level forecast remains visible beside its power label');
-  const arrow=cam.project(f.p.x,f.p.y,28),bounds={left:arrow.x-3.4*arrow.scale,right:arrow.x+3.4*arrow.scale,top:arrow.y-2.4*arrow.scale,bottom:arrow.y+3.4*arrow.scale};
-  const panel={left:text[1]-66*unit,right:text[1]+66*unit,top:text[2]-12*unit,bottom:text[2]+29*unit};
-  assert.ok(panel.right<=bounds.left-6*unit||panel.left>=bounds.right+6*unit||panel.bottom<=bounds.top-6*unit||panel.top>=bounds.bottom+6*unit,'HUD must leave a visible gap around the arrow');
-  assert.ok(panel.left>=0&&panel.right<=cam.width&&panel.top>=0&&panel.bottom<=cam.height);
-  const triangle=h.draws.findIndex(d=>d.method==='moveTo'&&Math.abs(d.args[0]-arrow.x)<.001&&Math.abs(d.args[1]-arrow.y-3*arrow.scale)<.001);
-  assert.ok(triangle>=0&&power>triangle+5,JSON.stringify({rect,period,aim,power,triangle,arrow,active:f.m.active,player:f.p.id,near:h.draws.filter(d=>d.method==='moveTo'&&Math.abs(d.args[0]-arrow.x)<.001).slice(-5)}));
+  assert.ok(distance(before.crossing,inspectShot(h).crossing)<.00001,'HUD layout must not change aim');
+  checkLine(h,end);
+  assert.ok(h.app.drawnMarkers.get(f.p.id).selected,'keep the active player identifiable');
   c.handlers.pointerup(pointerEvent(h,end.x,end.y));assert.ok(f.m.pendingKick.shot);
   assert.equal(finishShot(f.m,f.p,f.keeper),aim===45?'goal':'miss');
  }
@@ -3060,21 +3099,20 @@ test('catching during a keeper dive preserves its animation envelope rather than
  assert.equal(m.snapshot().players[p.id].save,before);
 });
 
-test('saved shots clear forecast text at contact and ease camera bounds without hiding keeper or ball',()=>{
+test('wind-up, flight and saves remain free of aim graphics while camera bounds ease',()=>{
  for(const [width,height] of [[1180,757],[500,757]])for(const team of [0,1])for(const period of [1,2])for(const hz of [30,60,120]){
   const h=uiHarness(html),canvas=h.elements.get('game');canvas.getBoundingClientRect=()=>({left:0,top:0,width,height});
   h.chooseMode('practice');h.flush();const f=placeShot(h.app.match,180,0,team,period),cam=h.app.camera;
   cam.ready=false;h.app.render(0);h.draws.length=0;
   f.m.kick(f.p,{x:f.goal+f.d*20,y:318},.85);
-  let savedAt=null,windupText=false,flight=false,maxJump=0;
+  let savedAt=null,windup=false,flight=false,maxJump=0;
   for(let i=0;i<hz*2;i++){
    const beforeSave=f.m.saves[1-team],pos={x:f.keeper.x,y:f.keeper.y},before=cam.project(pos.x,pos.y);
    f.m.step(1/hz,{dx:0,dy:0});h.app.syncMatch();h.app.render(1/hz);
    const after=cam.project(pos.x,pos.y);
    if(f.m.saves[1-team]>beforeSave)savedAt=i;
-   const labels=h.draws.filter(x=>x.method==='fillText'&&String(x.args[0]).includes('IF CLEAR'));
-   if(f.m.pendingKick){windupText=windupText||labels.length>0;assert.ok(h.app.shotForecast());}
-   else{assert.equal(labels.length,0,'released shot must not cover save animation');if(!f.m.flight?.shot)assert.equal(h.app.shotForecast(),null);}
+   noHints(h);assert.equal(h.app.drawnPaths.length,0);
+   if(f.m.pendingKick)windup=true;
    if(f.m.flight?.shot)flight=true;
    if(savedAt!==null){
     maxJump=Math.max(maxJump,Math.hypot(after.x-before.x,after.y-before.y)*width/1100);
@@ -3085,7 +3123,7 @@ test('saved shots clear forecast text at contact and ease camera bounds without 
    }
    h.draws.length=0;if(savedAt!==null&&i-savedAt>=Math.floor(.5*hz))break;
   }
-  assert.ok(windupText&&flight&&savedAt!==null);assert.ok(maxJump<360/hz,'bounded save framing shift '+maxJump+' at '+hz+' Hz');
+  assert.ok(windup&&flight&&savedAt!==null);assert.ok(maxJump<360/hz,'bounded save framing shift '+maxJump+' at '+hz+' Hz');
  }
 });
 test('expired shooting context clears smoothly and resets on a fresh kickoff camera',()=>{
@@ -3100,7 +3138,7 @@ test('expired shooting context clears smoothly and resets on a fresh kickoff cam
  assert.equal(c.goalBlend,0);assert.equal(c.goalContext,null);
 });
 
-test('aim captions avoid the keeper, ball and each other while camera and keeper move in portrait and desktop',()=>{
+test('moving the camera and keeper never pulls the held white line away from the pointer',()=>{
  for(const [width,height] of [[500,757],[1180,757]])for(const period of [1,2])for(const offset of [-35,0,35]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height});
   h.chooseMode('practice');h.flush();const f=placeShot(h.app.match,180,0,0,period),cam=h.app.camera;cam.ready=false;h.app.render(0);
@@ -3108,21 +3146,7 @@ test('aim captions avoid the keeper, ball and each other while camera and keeper
   const end={x:from.x+(goal.x-from.x)/len*power,y:from.y+(goal.y-from.y)/len*power};
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y));c.handlers.pointermove(pointerEvent(h,end.x,end.y));
   for(let frame=0;frame<12;frame++){
-   f.keeper.y=318+Math.sin(frame*.35)*22;h.draws.length=0;h.app.render(1/60);
-   const foot=cam.project(f.keeper.x,f.keeper.y),head=cam.project(f.keeper.x,f.keeper.y,26),unit=1100/width;
-   const keeper={left:foot.x-13*foot.scale,right:foot.x+13*foot.scale,top:head.y-5*unit,bottom:foot.y+5*unit};
-   const ball=cam.project(f.m.ball.x,f.m.ball.y),ballBox={left:ball.x-8*unit,right:ball.x+8*unit,top:ball.y-8*unit,bottom:ball.y+8*unit};
-   const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
-   const panels=[];
-   for(let i=0;i<h.draws.length;i++){
-    const d=h.draws[i];if(d.method!=='fillText'||!(/IF CLEAR|GOAL AIM|^SHOT /.test(String(d.args[0]))))continue;
-    const bg=h.draws[i-1];assert.equal(bg.method,'fillRect');const [x,y,w,height]=bg.args;
-    const rect={left:x,right:x+w,top:y,bottom:y+height};
-    assert.equal(overlap(rect,keeper),0,'caption covers keeper');assert.equal(overlap(rect,ballBox),0,'caption covers ball');
-    for(const old of panels)assert.ok(overlap(rect,old)<1e-7,'captions overlap');
-    assert.ok(rect.left>=0&&rect.right<=cam.width&&rect.top>=0&&rect.bottom<=cam.height);panels.push(rect);
-   }
-   assert.ok(panels.length>=2,'power and forecast remain visible');h.draws.length=0;
+   f.keeper.y=318+Math.sin(frame*.35)*22;aimFrame(h,end,1/60);
   }
   c.handlers.pointerup(pointerEvent(h,end.x,end.y));assert.ok(f.m.pendingKick?.shot,'layout preserves release action');
  }
@@ -3311,7 +3335,7 @@ test('real pointer event sequences aim and score shootouts in desktop and portra
    assert.ok(q.x>0&&q.x<1100&&q.y>0&&q.y<height,'taker and posts visible before aiming');
   }
   c.handlers.pointerdown(shootoutEvent(h,a));c.handlers.pointermove(shootoutEvent(h,b));
-  assert.ok(h.app.pointerAim(h.app.drag).shot);assert.ok(h.app.shotForecast());
+  assert.ok(h.app.pointerAim(h.app.drag).shot);assert.ok(inspectShot(h));
   for(let i=0;i<10;i++){m.step(1/60,h.app.input());h.app.render(1/60);h.draws.length=0;}
   assert.equal(m.ball.owner,p.id);assert.equal(m.penalties.history.length,0);
   // Re-aim at the intended goal-plane coordinate after the camera's small settling movement.
@@ -3332,6 +3356,7 @@ test('shootout keyboard aim is responsive without dribbling and Space locks one 
   h.window.handlers.keydown(keyEvent(key));
   for(let i=0;i<30;i++)m.step(1/60,h.app.input());h.window.handlers.keyup(keyEvent(key));
   assert.ok(m.penalties.aimY>FIELD.cy+20);assert.deepEqual({x:p.x,y:p.y},initial);
+  aimFrame(h,h.app.camera.project(m.penalties.goal,m.penalties.aimY));
   h.window.handlers.keydown(keyEvent(' '));const id=m.pendingKick.id;h.window.handlers.keydown(keyEvent(' ',true));assert.equal(m.pendingKick.id,id);
   advanceToContact(m);assert.equal(m.penalties.stage,'flight');assert.equal(m.ball.owner,null);
  }
@@ -3759,22 +3784,20 @@ test('pause separates concise core controls from the complete accessible advance
  const core=h.elements.get('coreControls').innerHTML,advanced=h.elements.get('soloPauseHelp').textContent;
  for(const title of ['Move','Pass','Shoot','Switch defender','Pause / resume'])assert.ok(core.includes('<dt>'+title+'</dt>'));
  assert.ok(core.replace(/<[^>]*>/g,' ').split(/\s+/).length<110);assert.equal(advanced,h.elements.get('gameControls').textContent);
- assert.ok(advanced.includes('After possession changes'));assert.ok(advanced.includes('shot forecast'));
+ assert.ok(advanced.includes('After possession changes'));assert.match(advanced,/white line/);assert.doesNotMatch(advanced,/forecast|GOAL AIM|curved line|predicted flight|power preview/i);
  assert.ok(/<details id="advancedControls" class="rules-note"><summary>More aiming/.test(html));
  assert.ok(/#pause \.card\{max-height:[^}]*overflow-y:auto/.test(html));
  h.chooseMode('menu');h.chooseMode('multi');h.click('startLocal');h.flush();h.click('menuBtn');
  assert.ok(h.elements.get('coreControls').classList.contains('hidden'));assert.ok(h.elements.get('advancedControls').classList.contains('hidden'));
  assert.ok(!h.elements.get('localPauseHelp').classList.contains('hidden'));
 });
-test('pass target feedback remains through wind-up and clears at contact without changing the release',()=>{
+test('pass suggestions stay hidden through wind-up and contact without changing the release',()=>{
  const {h,c,m,p,r}=passReceptionFixture(),a=h.app.camera.project(p.x,p.y),b=h.app.camera.project(r.x,r.y);
  c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));c.handlers.pointerup(pointerEvent(h,b.x,b.y));
  assert.ok(m.pendingKick);const target=m.pendingKick.target.receiverId,power=m.pendingKick.power;
- h.draws.length=0;h.app.render(0);
- assert.ok(h.draws.some(d=>d.method==='fillText'&&String(d.args[0]).includes('PASS TO #')));
+ aimFrame(h,null);
  assert.equal(m.pendingKick.target.receiverId,target);assert.equal(m.pendingKick.power,power);assert.equal(m.pendingKick.duration,.075);
- advanceToContact(m);h.draws.length=0;h.app.render(0);
- assert.ok(!h.draws.some(d=>d.method==='fillText'&&String(d.args[0]).includes('PASS TO #')));
+ advanceToContact(m);aimFrame(h,null);
  runPassFrames(h);assert.equal(m.owner?.id,r.id);
 });
 
@@ -3984,7 +4007,7 @@ test('visible restart cue names every human-owned restart and the correct local 
    assert.ok(!/drag|release|Space/.test(cue.textContent));
   }else{
    assert.ok(cue.textContent.includes('release'));
-   assert.ok(cue.textContent.includes(type==='Kick-off'?'Slide up for a lob':type==='Penalty Kick'?'Space shoot':type==='Throw-in'?'E throw':'E pass / Space'));
+   assert.ok(cue.textContent.includes(type==='Kick-off'?'Hold + drag to aim':type==='Penalty Kick'?'Space shoot':type==='Throw-in'?'E throw':'E pass / Space'));
   }
   if(type==='Throw-in')assert.ok(!/shoot|Space|G |L /.test(cue.textContent));
   if(type==='Indirect Free Kick')assert.ok(cue.textContent.includes('Another touch needed'));
@@ -4154,8 +4177,7 @@ test('combined message geometry reserves long introductions and restart cues acr
  }
 });
 
-test('shootout aim feedback avoids the measured progress panel at narrow portrait and desktop sizes',()=>{
- const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+test('penalties use one white line only while aiming and retain shootout progress in all layouts',()=>{
  for(const [width,height] of [[333,505],[400,606],[1180,757]])for(const period of [1,2])for(const compact of [false,true]){
   const h=uiHarness(html),c=h.elements.get('game'),left=37,top=21;
   c.getBoundingClientRect=()=>({left,top,width,height});
@@ -4172,23 +4194,8 @@ test('shootout aim feedback avoids the measured progress panel at narrow portrai
   for(let frame=0;frame<4;frame++){
    if(frame===2){const start=h.app.camera.project(m.owner.x,m.owner.y);releasePoint=h.app.camera.project(m.penalties.goal+m.direction(0)*20,FIELD.cy+30);
     c.handlers.pointerdown(pointerEvent(h,start.x,start.y));c.handlers.pointermove(pointerEvent(h,releasePoint.x,releasePoint.y));}
-   h.draws.length=0;h.app.render(1/60);
-   const rectangles=[];
-   for(let i=0;i<h.draws.length;i++){
-    const d=h.draws[i];if(d.method!=='fillText'||!/^SHOT |IF CLEAR/.test(String(d.args[0])))continue;
-    const bg=h.draws[i-1];assert.equal(bg.method,'fillRect');const [x,y,w,boxHeight]=bg.args;
-    const rect={left:x,right:x+w,top:y,bottom:y+boxHeight};
-    assert.equal(overlap(rect,visible),0,width+'×'+height+' aim feedback hidden by progress');
-    for(const id of [m.penalties.taker,m.penalties.keeper]){
-     const p=m.players[id],foot=h.app.camera.project(p.x,p.y),head=h.app.camera.project(p.x,p.y,26),half=Math.max(12*unit,(p.keeper?13:9)*foot.scale);
-     const body={left:foot.x-half,right:foot.x+half,top:head.y-5*unit,bottom:foot.y+5*unit};
-     assert.equal(overlap(rect,body),0,'aim feedback covers taker/keeper');
-    }
-    for(const old of rectangles)assert.ok(overlap(rect,old)<1e-7,'aim captions overlap');
-    assert.ok(rect.left>=0&&rect.right<=1100&&rect.top>=0&&rect.bottom<=1100*height/width+1);
-    rectangles.push(rect);
-   }
-   assert.ok(rectangles.length>=2,'power and accuracy text must remain drawn');
+   aimFrame(h,releasePoint,1/60);
+   assert.ok(!panel.classList.contains('hidden'));
   }
   assert.equal(JSON.stringify(m.snapshot()),before,'layout must not advance or alter the kick');
   assert.ok(h.app.aimPanelObstacles().some(r=>r.hard&&r.left<=visible.left&&r.right>=visible.right&&r.top<=visible.top&&r.bottom>=visible.bottom));
@@ -4949,7 +4956,7 @@ test('ordinary open-play pointer pass aimed at drawn players reaches its chosen 
  }
 });
 
-test('moving pass guides and power labels stay attached to the drawn carrier and receiver',()=>{
+test('while running the line follows the displayed player but never chases a moving teammate',()=>{
  for(const mode of ['practice','cup'])for(const hz of [60,120])for(const [width,height] of [[333,596],[887,597]]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height});
   h.chooseMode(mode);if(mode==='cup')h.click('startMatch');h.flush();h.tick(100);const m=h.app.match;
@@ -4960,12 +4967,7 @@ test('moving pass guides and power labels stay attached to the drawn carrier and
   c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));
   let checked=0;
   for(let i=0;i<hz*.4;i++){
-   tick();const d=h.app.drag,intent=h.app.pointerAim(d),path=h.app.drawnPaths.at(-1);
-   assert.ok(path);const painted=h.app.drawnPlayers.get(d.player);
-   assert.deepEqual(path[0],[painted.x,painted.y],'line begins at the same rendered foot as the control ring');
-   const receiver=h.app.drawnPlayers.get(intent.target.receiverId);
-   if(receiver)assert.deepEqual(path[1],[receiver.x,receiver.y],'target ring follows the drawn receiver');
-   assert.equal(h.app.drawnAim.p.x,painted.x);assert.equal(h.app.drawnAim.p.y,painted.y);
+   tick();checkLine(h,b);
    assert.equal(m.owner.id,p.id);checked++;
   }
   assert.ok(checked>=24);
@@ -4976,7 +4978,7 @@ test('moving pass guides and power labels stay attached to the drawn carrier and
   advanceToContact(m);assert.equal(m.passes[0],before+1);
  }
 });
-test('local keyboard pass wind-up guides use drawn teammates for both owners',()=>{
+test('keyboard pass wind-ups do not draw a line to the chosen teammate for either side',()=>{
  for(const hz of [60,120])for(const width of [333,887])for(const team of [0,1]){
   const h=uiHarness(html);h.elements.get('game').getBoundingClientRect=()=>({left:0,top:0,width,height:596});
   h.chooseMode('multi');h.click('startLocal');h.flush();const m=h.app.match;
@@ -4985,15 +4987,15 @@ test('local keyboard pass wind-up guides use drawn teammates for both owners',()
   h.tick(100);h.window.handlers.keydown(keyEvent(team===0?'f':'k'));
   let checked=0;
   for(let frame=1;frame<=8;frame++){
-   h.app.drawnPaths.length=0;h.tick(100+frame*1000/hz);h.draws.length=0;
+   h.app.drawnPaths.length=0;h.draws.length=0;h.tick(100+frame*1000/hz);
    if(!m.pendingKick)break;
-   const path=h.app.drawnPaths.at(-1),p=h.app.drawnPlayers.get(m.pendingKick.player),r=h.app.drawnPlayers.get(m.pendingKick.target.receiverId);
-   assert.ok(path);assert.deepEqual(path[0],[p.x,p.y]);assert.deepEqual(path[1],[r.x,r.y]);checked++;
+   assert.equal(h.app.drawnPaths.length,0);noHints(h);
+   assert.ok(Number.isInteger(m.pendingKick.target.receiverId));checked++;
   }
   assert.ok(checked>=4);
  }
 });
-test('forecast uses the actual kick contact model and clears its graphics at release',()=>{
+test('practice and shootout aim never paint a predicted crossing and clear immediately on release',()=>{
  const {RULES}=new Function(engine+';return {RULES};')();let visibleCrossings=0;
  for(const mode of ['practice','shootout'])for(const hz of [60,120])for(const width of [333,887]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height:596});
@@ -5005,11 +5007,10 @@ test('forecast uses the actual kick contact model and clears its graphics at rel
   h.tick(100);const p=m.owner,goal=m.goalX(0),a=h.app.camera.project(p.x,p.y),b=h.app.camera.project(goal,FIELD.cy+25);
   c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));
   for(let frame=1;frame<=4;frame++){
-   h.draws.length=0;h.tick(100+frame*1000/hz);
+   h.app.drawnPaths.length=0;h.draws.length=0;h.tick(100+frame*1000/hz);
    const intent=h.app.pointerAim(h.app.drag);assert.ok(intent.shot);
    const expected=m.previewKick(m.owner,intent.target,intent.power,false);
-   assert.deepEqual(h.app.drawnForecast,expected,'trajectory and crossing stay on authoritative physics, not delayed artwork');
-   assert.ok(h.draws.some(d=>d.method==='setLineDash'&&Math.abs(d.args[0][0]-6*1100/width)<1e-7));
+   checkLine(h,b);
    const first=expected.points[0];
    if(!m.restartGuard)assert.ok(Math.abs(distance(first,m.owner)-10)<1e-7,'forecast begins at modeled foot contact, not current carried-ball position');
    assert.equal(h.app.drawnBall.owner,m.ball.owner);
@@ -5017,14 +5018,13 @@ test('forecast uses the actual kick contact model and clears its graphics at rel
    if(crossing){
     const at=h.app.camera.project(crossing.x,crossing.y,crossing.z*RULES.heightScale+RULES.radius);
     if(at.x>20*unit&&at.x<1100-20*unit&&at.y>85*unit&&at.y<596*unit-35*unit){
-     assert.ok(h.draws.some(d=>d.method==='arc'&&Math.abs(d.args[0]-at.x)<1e-7&&Math.abs(d.args[1]-at.y)<1e-7&&Math.abs(d.args[2]-5*unit)<1e-7),'goal-plane marker is drawn at the physical forecast crossing');
+     assert.ok(!h.draws.some(d=>d.method==='arc'&&Math.abs(d.args[0]-at.x)<1e-7&&Math.abs(d.args[1]-at.y)<1e-7&&Math.abs(d.args[2]-5*unit)<1e-7),'no goal-plane marker is drawn at the physical forecast crossing');
      visibleCrossings++;
     }
    }
   }
-  c.handlers.pointerup(pointerEvent(h,b.x,b.y));advanceToContact(m);h.draws.length=0;h.app.render();
-  assert.equal(h.app.drawnBall.owner,null);
-  assert.ok(!h.draws.some(d=>d.method==='setLineDash'&&Math.abs(d.args[0][0]-6*1100/width)<1e-7),'no stale forecast artwork after kick contact');
+  c.handlers.pointerup(pointerEvent(h,b.x,b.y));assert.ok(m.pendingKick);aimFrame(h,null);
+  advanceToContact(m);aimFrame(h,null);assert.equal(h.app.drawnBall.owner,null);
  }
  assert.ok(visibleCrossings>0);
 });
@@ -5905,8 +5905,8 @@ test('local shot placement follows the visible goal mouth for both players halve
     assert.ok((k.horizontal?at.x-centre.x:at.y-centre.y)*sign>0,'placement matches the pressed screen side');
     assert.ok(intent.controlLabel.includes(k.horizontal?(sign<0?'LEFT':'RIGHT'):(sign<0?'UPPER':'LOWER')));
    }
-   h.app.render(0);assert.deepEqual(h.app.drawnAim.intent.target,intent.target);
-   assert.ok(h.app.drawnForecast,'actual shot forecast appears before pressing shoot');
+   h.app.render(0);assert.deepEqual(h.app.localShotPreview().target,intent.target);
+   noHints(h);assert.equal(h.app.drawnPaths.length,0);
    for(const name of names)h.window.handlers.keyup(keyEvent(name));
    assert.ok(h.app.localShotIntent(team).controlLabel.endsWith('CENTRE'),'release restores neutral without sticky aim');
   }
@@ -5916,14 +5916,14 @@ test('local placement preview and kick agree in ordinary possession and retain e
  for(const team of [0,1])for(const period of [1,2])for(const width of [333,1180]){
   const h=localAimHarness(width,width===333?596:757,team,period),m=h.app.match;
   placeShot(m,170,55,team,period);h.app.render(0);const keys=localAimKeys(h,team),shoot=team===0?'g':'l';
-  h.window.handlers.keydown(keyEvent(keys.plus));const intent=h.app.localShotIntent(team),forecast=h.app.shotForecast();
+  h.window.handlers.keydown(keyEvent(keys.plus));const intent=h.app.localShotIntent(team),forecast=inspectShot(h);
   assert.equal(intent.loft,false);assert.ok(forecast.onTarget);
   const before={x:m.owner.x,y:m.owner.y};m.step(1/60,h.app.input());assert.ok(distance(m.owner,before)>0,'aiming direction still moves normally');
   const shown=h.app.localShotIntent(team),expected=m.previewKick(m.owner,shown.target,1,false);
   h.window.handlers.keydown(keyEvent(shoot));const action=m.pendingKick,id=action.id;
   assert.deepEqual(action.target, {...shown.target,receiverId:null,pass:false});
   assert.equal(action.duration,.14);assert.equal(action.power,1);assert.equal(action.loft,false);
-  assert.deepEqual(h.app.shotForecast(),expected,'locked forecast uses the actual release parameters');
+  assert.deepEqual(inspectShot(h),expected,'locked forecast uses the actual release parameters');
   h.window.handlers.keyup(keyEvent(keys.plus));h.window.handlers.keydown(keyEvent(keys.minus));
   h.window.handlers.keydown({...keyEvent(shoot),repeat:true});assert.equal(m.pendingKick.id,id);
   assert.deepEqual(h.app.localShotPreview().target,action.target,'later direction cannot retarget a started shot');
@@ -5934,7 +5934,7 @@ test('local placement preview and kick agree in ordinary possession and retain e
 test('local pending passes never show a competing shot preview and interruptions discard a locked shot',()=>{
  const h=localAimHarness(),m=h.app.match,k=localAimKeys(h,0);
  h.window.handlers.keydown(keyEvent(k.plus));h.window.handlers.keydown(keyEvent('f'));
- assert.ok(!m.pendingKick.shot);assert.equal(h.app.localShotPreview(),null);assert.equal(h.app.shotForecast(),null);
+ assert.ok(!m.pendingKick.shot);assert.equal(h.app.localShotPreview(),null);assert.equal(inspectShot(h),null);
  m.kickoff(0);h.window.handlers.keydown(keyEvent('g'));const action=m.pendingKick;
  m.giveBall(m.players[20]);assert.equal(m.pendingKick,null);assert.equal(m.shots[0],0);
  assert.ok(h.app.localShotPreview().controlLabel.startsWith('P2 L'),'preview follows the new actionable owner');
@@ -5969,11 +5969,11 @@ test('normal local input previews and locks placed shots for P1 kickoff and P2 a
   const key=localAimKeys(h,team)[side],otherKeys=localAimKeys(h,1-team),shoot=team===0?'g':'l';
   h.window.handlers.keydown(keyEvent(key));h.window.handlers.keydown(keyEvent(otherKeys[side==='plus'?'minus':'plus']));
   for(let i=0;i<6;i++)tick();
-  const intent=h.app.localShotIntent(team),preview=h.app.shotForecast();assert.equal(m.owner.team,team);
-  assert.ok(intent.target.shot);assert.deepEqual(h.app.drawnAim.intent.target,intent.target);
+  const intent=h.app.localShotIntent(team),preview=inspectShot(h);assert.equal(m.owner.team,team);
+  assert.ok(intent.target.shot);assert.deepEqual(h.app.localShotPreview().target,intent.target);
   h.window.handlers.keydown(keyEvent(shoot));h.window.handlers.keyup(keyEvent(shoot));
   h.window.handlers.keyup(keyEvent(key));h.window.handlers.keyup(keyEvent(otherKeys[side==='plus'?'minus':'plus']));
-  assert.deepEqual(h.app.shotForecast(),preview,'pressing shoot uses the displayed prediction');
+  assert.deepEqual(inspectShot(h),preview,'pressing shoot retains the selected placement');
   for(let i=0;i<12;i++)tick();
   assert.equal(m.shots[team],1);assert.equal(m.pendingKick,null);
   assert.equal(h.app.localShotPreview(),null,'flight does not retain a misleading aiming bar');
@@ -6000,18 +6000,18 @@ function cornerAimFixture(width=508,height=757,team=1,period=2,lower=false){
  m.stopForRestart({type:'Corner Kick',team,x:goal-d*6,y:lower?FIELD.bottom-6:FIELD.top+6});m.takeRestart();h.app.syncMatch();
  return h;
 }
-test('portrait right-corner placement marker stays on the selected screen side at whole-ball crossing',()=>{
+test('portrait corner placement retains the selected side without painting the goal crossing',()=>{
  const h=cornerAimFixture(),m=h.app.match;
  for(let i=0;i<180;i++)h.app.render(1/60);
  h.window.handlers.keydown(keyEvent('ArrowRight'));h.draws.length=0;h.app.render(0);
- const f=h.app.shotForecast(),rules=new Function(engine+';return RULES;')(),goal=m.goalX(1),unit=508/1100;
+ const f=inspectShot(h),rules=new Function(engine+';return RULES;')(),goal=m.goalX(1),unit=508/1100;
  const marker=h.app.camera.project(f.crossing.x,f.crossing.y,f.crossing.z*rules.heightScale+rules.radius),middle=h.app.camera.project(goal,FIELD.cy);
  assert.equal(h.app.localShotIntent(1).controlLabel,'P2 L · RIGHT');
  assert.ok(marker.x>middle.x,'RIGHT must not predict a crossing on the left half');
  assert.ok(Math.abs(f.crossing.y-(FIELD.cy-30))<1e-6);assert.equal(f.label,'LOFTED');
- assert.ok(h.draws.some(d=>d.method==='arc'&&Math.abs(d.args[0]-marker.x)<1e-6&&Math.abs(d.args[1]-marker.y)<1e-6&&Math.abs(d.args[2]*unit-5)<1e-6),'actual canvas marker paints at the forecast crossing');
+ assert.ok(!h.draws.some(d=>d.method==='arc'&&Math.abs(d.args[0]-marker.x)<1e-6&&Math.abs(d.args[1]-marker.y)<1e-6&&Math.abs(d.args[2]*unit-5)<1e-6),'no goal target marker');
  h.window.handlers.keyup(keyEvent('ArrowRight'));
- assert.equal(h.app.shotForecast().label,'WIDE','legacy neutral corner trajectory stays honest and unchanged');
+ assert.equal(inspectShot(h).label,'WIDE','legacy neutral corner trajectory stays honest and unchanged');
 });
 test('assisted corner preview matches actual unopposed ball crossing for both teams halves corners and screen sides',()=>{
  const {firstBallBoundary}=new Function(engine+';return {firstBallBoundary};')();
@@ -6021,7 +6021,7 @@ test('assisted corner preview matches actual unopposed ball crossing for both te
   // Explicit unopposed fixture: verify trajectory, not keeper/interception outcomes.
   for(const p of m.players)if(p.id!==taker.id){p.x=550;p.y=150+p.slot*8;}
   h.app.render(0);const key=localAimKeys(h,team)[side];h.window.handlers.keydown(keyEvent(key));
-  const forecast=h.app.shotForecast();assert.ok(forecast.onTarget);
+  const forecast=inspectShot(h);assert.ok(forecast.onTarget);
   let crossing=null;const boundary=m.checkBoundary;
   m.checkBoundary=function(old){const c=firstBallBoundary(old,this.ball);if(c)crossing=c;return boundary.call(this,old);};
   h.window.handlers.keydown(keyEvent(team===0?'g':'l'));h.window.handlers.keyup(keyEvent(key));
@@ -6090,53 +6090,47 @@ test('keeper warning avoids shot labels and viewport edges at both ends and late
  }
 });
 
-test('unchanged local forecasts reuse one exact result and recompute for tiny motion aim and possession changes',()=>{
- const h=localAimHarness(508,757),m=h.app.match,original=m.previewKick;let calls=0;
- m.previewKick=function(...args){calls++;return original.apply(this,args);};
- const check=()=>{const intent=h.app.localShotPreview(),actual=h.app.shotForecast();
-  assert.deepEqual(actual,original.call(m,m.owner,intent.target,intent.power,intent.loft));return actual;};
- const first=check(),initial=calls;for(let i=0;i<120;i++)assert.equal(check(),first);
- assert.equal(calls,initial,'no simulation for unchanged render inputs');
- const p=m.owner;p.x+=.000001;check();assert.equal(calls,initial+1,'movement is never rounded away');
- const k=localAimKeys(h,0);h.window.handlers.keydown(keyEvent(k.plus));check();assert.equal(calls,initial+2);
- h.window.handlers.keyup(keyEvent(k.plus));check();assert.equal(calls,initial+3,'one entry only, not an accumulating target cache');
- m.giveBall(p);check();assert.equal(calls,initial+4,'new possession and restart release invalidate');
- h.click('menuBtn');assert.equal(h.app.shotForecast(),null);h.click('resumePause');check();assert.equal(calls,initial+5);
- h.window.handlers.keydown(keyEvent('a'));const portrait=check();
- h.elements.get('game').getBoundingClientRect=()=>({left:0,top:0,width:1180,height:757});h.app.render(0);
- assert.ok(h.app.localShotPreview().controlLabel.endsWith('CENTRE'));
- assert.ok(check()!==portrait,'orientation change invalidates a changed placement immediately');
- h.window.handlers.keyup(keyEvent('a'));
- h.click('menuBtn');h.click('restartMatch');h.flush();
- assert.ok(h.app.shotForecast()!==first,'a new match cannot retain the prior forecast object');
-});
-test('local forecast caching preserves all restart parameters and never caches wind-up or flight',()=>{
- for(const type of ['Corner Kick','Direct Free Kick','Indirect Free Kick','Penalty Kick','Goal Kick']){
-  const h=localAimHarness(),m=h.app.match,goal=m.goalX(0);
-  m.stopForRestart({type,team:0,x:type==='Goal Kick'?m.ownGoalX(0)-24:goal+100,y:FIELD.cy+40});m.takeRestart();h.app.render(0);
-  const original=m.previewKick;let calls=0;m.previewKick=function(...args){calls++;return original.apply(this,args);};
-  const compare=()=>{const k=h.app.localShotPreview();assert.deepEqual(h.app.shotForecast(),original.call(m,m.owner,k.target,k.power,k.loft));};
-  compare();const n=calls;for(let i=0;i<10;i++)compare();assert.equal(calls,n);
-  m.restartGuard.y+=.000001;compare();assert.equal(calls,n+1);
-  const key=localAimKeys(h,0).plus;h.window.handlers.keydown(keyEvent(key));compare();assert.equal(calls,n+2);
-  h.window.handlers.keydown(keyEvent('g'));assert.ok(m.pendingKick);compare();compare();assert.equal(calls,n+4,'wind-up remains fresh');
-  advanceToContact(m);const {traceShot}=new Function(engine+';return {traceShot};')();
-  assert.deepEqual(h.app.shotForecast(),traceShot(m.ball,m.goalX(0),m.lastRestart));
+test('rendering never simulates a shot for local, solo or shootout aiming, including after release',()=>{
+ for(const mode of ['practice','cup','shootout','multi']){
+  const h=uiHarness(html);h.chooseMode(mode);
+  if(mode==='multi')h.click('startLocal');if(mode==='cup')h.click('startMatch');h.flush();
+  const m=h.app.match,c=h.elements.get('game'),cam=h.app.camera;
+  if(mode==='practice'||mode==='cup')placeShot(m,180);
+  m.previewKick=()=>assert.fail('the renderer must not compute a future path');
+  cam.ready=false;aimFrame(h,null);
+  if(mode==='multi'){
+   h.window.handlers.keydown(keyEvent('w'));aimFrame(h,null);
+   h.window.handlers.keydown(keyEvent('g'));
+  }else{
+   const p=m.owner,a=cam.project(p.x,p.y),b=cam.project(m.goalX(0),FIELD.cy+21,29);
+   c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));
+   for(let step=0;step<5;step++)aimFrame(h,b,1/60);
+   c.handlers.pointerup(pointerEvent(h,b.x,b.y));
+  }
+  assert.ok(m.pendingKick?.shot);aimFrame(h,null);advanceToContact(m);aimFrame(h,null);
  }
 });
-test('local forecast cache cannot follow the wrong owner and leaves solo pointer previews uncached',()=>{
- const h=localAimHarness(),m=h.app.match;const before=h.app.shotForecast();
- m.giveBall(m.players[20]);h.app.render(0);const k=h.app.localShotPreview();
- assert.deepEqual(h.app.shotForecast(),m.previewKick(m.owner,k.target,k.power,k.loft));assert.ok(h.app.shotForecast()!==before);
- h.chooseMode('menu');h.chooseMode('practice');h.flush();const s=h.app.match;placeShot(s,180,0,0,1);h.app.camera.update(s.snapshot(),0,false,true);h.app.render(0);
- const p=s.owner,c=h.elements.get('game');
- assert.equal(h.app.shotForecast(),null,'solo keyboard idle preview remains absent');
- const a=h.app.camera.project(p.x,p.y),b=h.app.camera.project(s.goalX(0),FIELD.cy);
- c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));
- const intent=h.app.pointerAim(h.app.drag);
- assert.ok(intent.shot,'fixture supplies a solo shot preview');
- {const first=h.app.shotForecast();assert.deepEqual(first,s.previewKick(p,intent.target,intent.power,false));assert.ok(first!==h.app.shotForecast(),'solo pointer path remains unchanged');}
- c.handlers.pointercancel(pointerEvent(h,b.x,b.y));assert.equal(s.pendingKick,null);
+test('local restart placement remains locked through wind-up without predicting the flight',()=>{
+ for(const type of ['Corner Kick','Direct Free Kick','Indirect Free Kick','Penalty Kick','Goal Kick']){
+  const h=localAimHarness(),m=h.app.match,goal=m.goalX(0);
+  m.stopForRestart({type,team:0,x:type==='Goal Kick'?m.ownGoalX(0)-24:goal+100,y:FIELD.cy+40});m.takeRestart();aimFrame(h,null);
+  const key=localAimKeys(h,0).plus;h.window.handlers.keydown(keyEvent(key));aimFrame(h,null);
+  const before=inspectShot(h);h.window.handlers.keydown(keyEvent('g'));assert.ok(m.pendingKick);aimFrame(h,null);
+  h.window.handlers.keyup(keyEvent(key));assert.deepEqual(inspectShot(h),before);
+  advanceToContact(m);aimFrame(h,null);assert.equal(m.shots[0],1);
+ }
+});
+test('cancelling a kick clears the line and new possession requires a new drag',()=>{
+ const h=localAimHarness(),m=h.app.match;
+ m.giveBall(m.players[20]);aimFrame(h,null);assert.match(h.app.localShotPreview().controlLabel,/P2/);
+ h.chooseMode('menu');h.chooseMode('practice');h.flush();const s=h.app.match;placeShot(s,180,0,0,1);
+ h.app.camera.update(s.snapshot(),0,false,true);aimFrame(h,null);
+ const p=s.owner,c=h.elements.get('game'),a=h.app.camera.project(p.x,p.y),b=h.app.camera.project(s.goalX(0),FIELD.cy);
+ const start=pointerEvent(h,a.x,a.y),end=pointerEvent(h,b.x,b.y);
+ c.handlers.pointerdown(start);c.handlers.pointermove(end);aimFrame(h,b);
+ c.handlers.pointercancel(end);aimFrame(h,null);assert.equal(s.pendingKick,null);
+ c.handlers.pointerdown(start);c.handlers.pointermove(end);aimFrame(h,b);
+ s.giveBall(s.players[6]);aimFrame(h,null);c.handlers.pointerup(end);assert.equal(s.pendingKick,null);
 });
 
 
@@ -6149,7 +6143,7 @@ test('ordinary goalward pointer drags beyond a forward teammate launch long shot
   h.window.handlers.keydown(keyEvent('w'));for(let i=0;i<hz*seconds;i++)tick();h.window.handlers.keyup(keyEvent('w'));
   const m=h.app.match,p=m.owner,a=h.app.camera.project(p.x,p.y),b=h.app.camera.project(m.goalX(0),FIELD.cy);
   assert.equal(p.team,0);c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));
-  const forecast=h.app.shotForecast();assert.ok(forecast);
+  const forecast=inspectShot(h);assert.ok(forecast);
   c.handlers.pointerup(pointerEvent(h,b.x,b.y));
   assert.equal(m.pendingKick.shot,true);assert.equal(m.pendingKick.target.receiverId,null);assert.equal(m.pendingKick.duration,.14);
   while(m.pendingKick)tick();
@@ -7848,13 +7842,12 @@ test('one drag gives continuous, reversible pass elevation on mouse, touch and p
     assert.equal(a.shot,false,JSON.stringify({width,startZ,x,y,z,a}));assert.equal(target.receiverId,r.id);
     assert.equal(target.x,r.x);assert.equal(target.y,r.y);
     const b=launchState(p,target,a.power,a.loft,m.restartGuard,false);
-    const forecast=tracePass(p,target,a.power,a.loft,m.restartGuard);
-    assert.ok(Math.abs(forecast.angle-180/Math.PI*Math.atan2(.65*b.vz,Math.hypot(b.vx,b.vy)))<1e-8);
     rises.push(b.vz);
+    aimFrame(h,cam.project(r.x,r.y,z));
     if(z===21){
-     h.app.render(0);
-     assert.ok(h.draws.some(d=>d.method==='fillText'&&/^LOFT · \d+°/.test(d.args[0])));
-     assert.ok(forecast.bounce&&distance(forecast.bounce,r)<.01,'first bounce at the selected receiver');
+     const bounce={...b};
+     physics.advanceFreeBall(bounce,2*b.vz/physics.BALL_PHYSICS.gravity);
+     assert.ok(distance(bounce,r)<.01,'first bounce at the selected receiver');
     }
    }
    assert.equal(rises[0],0);assert.ok(rises[4]>245);
@@ -7875,14 +7868,13 @@ test('dragging higher sends the ball over a defender who intercepts the ground p
   assert.equal(m.pendingKick.target.receiverId,r.id);assert.equal(m.pendingKick.loft,z>0);
   advanceToContact(m);
   assert.equal(m.flight.receiverId,r.id);assert.equal(m.ball.vz>0,z>0);
-  const expected=tracePass(p,{...m.flight.target,receiverId:r.id,lift:z?1:0},1,z>0,null);
-  const peak=Math.max(...expected.points.map(q=>q.z));
+  const peak=m.ball.vz**2/(2*physics.BALL_PHYSICS.gravity);
   let greatest=0,over=0;
   for(let i=0;i<hz*2&&!m.owner;i++){
    m.step(1/hz,h.app.input());greatest=Math.max(greatest,m.ball.z);
    if(distance(defender,m.ball)<20)over=Math.max(over,m.ball.z);
   }
-  assert.ok(Math.abs(greatest-peak)<.2,'the preview agrees with the released trajectory');
+  assert.ok(Math.abs(greatest-peak)<.2,'the released ball reaches its physical peak');
   assert.ok(z?over>43:over===0);
   assert.equal(m.owner?.id,z?r.id:defender.id);assert.deepEqual(m.passes,[1,0]);assert.deepEqual(m.shots,[0,0]);
  }
@@ -7898,7 +7890,7 @@ test('a raised line into space chips the ball without requiring a teammate at it
  c.handlers.pointerdown(pointerEvent(h,a.x,a.y));
  let previous=-1;
  for(const angle of [0,.25,.42,.62,.92]){
-  c.handlers.pointermove(ev(angle));
+  c.handlers.pointermove(ev(angle));aimFrame(h,h.app.point(ev(angle)));
   const q=h.app.pointerAim(h.app.drag),b=launchState(p,q.target,q.power,q.loft,null,false);
   assert.ok(q.target.space&&!q.shot&&!Number.isInteger(q.target.receiverId),JSON.stringify({angle,q}));
   assert.ok(b.vz>previous);if(!angle)assert.equal(b.vz,0);
@@ -7906,6 +7898,24 @@ test('a raised line into space chips the ball without requiring a teammate at it
  }
  c.handlers.pointerup(ev(.92));advanceToContact(m);
  assert.ok(m.flight.space&&m.ball.vz>170);assert.equal(m.shots[0],0);
+});
+
+test('a short white drag near a teammate does not extend to them or display a receiver recommendation',()=>{
+ for(const [width,height] of [[1280,720],[844,390]])for(const period of [1,2]){
+  const {h,c,p,r,cam,m}=deliveryFixture(width,height,period);
+  // Isolate a single available receiver downfield for both elevations.
+  for(const q of m.players)if(q.team===0&&q!==p&&q!==r)q.x=p.x-310*m.direction(0);
+  const foot=cam.project(p.x,p.y),ev=q=>pointerEvent(h,q.x,q.y,8,width<1000?'touch':'mouse');
+  c.handlers.pointerdown(ev(foot));
+  for(const z of [0,21,0]){
+   const remote=cam.project(r.x,r.y,z),tip={x:foot.x+(remote.x-foot.x)*.42,y:foot.y+(remote.y-foot.y)*.42};
+   c.handlers.pointermove(ev(tip));aimFrame(h,tip);
+   const intent=h.app.pointerAim(h.app.drag);
+   assert.equal(intent.target.receiverId,r.id);assert.equal(intent.loft,z===21);
+   assert.ok(distance(tip,remote)>60);
+  }
+  c.handlers.pointercancel(ev(foot));aimFrame(h,null);assert.equal(m.pendingKick,null);
+ }
 });
 
 test('a wide lob and the receiver’s cushioned header count as one completed delivery',()=>{
@@ -7961,7 +7971,7 @@ test('short angled shots rise off the ground before the drag reaches the goal fa
   let previous=-1;
   for(const rise of [0,14,26,40]){
    c.handlers.pointermove(at(rise));
-   const a=h.app.pointerAim(h.app.drag),preview=h.app.shotForecast();
+   const a=h.app.pointerAim(h.app.drag),preview=inspectShot(h);
    assert.ok(a.shot&&!Number.isFinite(a.target.goalZ));assert.ok(preview.angle>previous);
    if(!rise)assert.equal(preview.angle,0);
    previous=preview.angle;
@@ -7982,7 +7992,7 @@ test('the same held goal aim survives camera motion and small corrections can im
    cam.update({...m.snapshot(),shootingGoal:goal,aim:intent().target},1/60);
    assert.equal(intent().target.goalZ,pinned);
   }
-  const crossing=h.app.shotForecast().crossing;
+  const crossing=inspectShot(h).crossing;
   assert.ok(Math.abs(crossing.y-FIELD.cy-40)<.02);assert.ok(Math.abs(crossing.z-pinned)<.02);
   const lower=cam.project(goal,FIELD.cy+40,4);
   assert.ok(distance(lower,end)>1);c.handlers.pointermove(pointerEvent(h,lower.x,lower.y));
@@ -8004,10 +8014,10 @@ test('one drag can drive into a free-kick wall, clear it into the net or sail ov
    m.stopForRestart({type:'Direct Free Kick',team:0,x:p.x,y:p.y,taker:p.id});
    m.takeRestart();cam.ready=false;h.app.render(0);
    const start=cam.project(p.x,p.y),at=cam.project(goal,FIELD.cy+37,z);
-   const scale=h.app.goalAimGuide(p)?.scale??1;
+   const scale=h.app.goalDragProjection(p)?.scale??1;
    const to=pointerEvent(h,start.x+scale*(at.x-start.x),start.y+scale*(at.y-start.y),7,'touch');
    c.handlers.pointerdown(pointerEvent(h,start.x,start.y,7,'touch'));c.handlers.pointermove(to);
-   const forecast=h.app.shotForecast();
+   const forecast=inspectShot(h);
    assert.equal(forecast.onTarget,z<44);
    c.handlers.pointerup(to);advanceToContact(m);
    let over=0;
@@ -8023,7 +8033,7 @@ test('one drag can drive into a free-kick wall, clear it into the net or sail ov
 });
 
 
-test('close-range touch shots use the visible goal or the displayed guide without competing hit areas',()=>{
+test('close-range touch shots retain low and high input when the full goal or only part of it fits',()=>{
  for(const [width,height] of [[568,320],[844,390],[1280,720]])for(const period of [1,2]){
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height});
   h.chooseMode('practice');h.flush();const m=h.app.match,cam=h.app.camera;h.app.render(0);
@@ -8031,7 +8041,7 @@ test('close-range touch shots use the visible goal or the displayed guide withou
   for(const [range,flank] of [[18,-210],[30,-160],[52,0],[55,-20],[60,125],[145,50],[360,0]]){
    const {p,goal}=placeShot(m,range,flank,0,period);m.followBall();
    cam.update({...m.snapshot(),shootingGoal:goal},0,false,true);
-   const start=cam.project(p.x,p.y),guide=h.app.goalAimGuide(p);
+   const start=cam.project(p.x,p.y),guide=h.app.goalDragProjection(p);
    if(guide)mini++;else direct++;
    if(range===52)assert.equal(guide,null,'the unobstructed real net is available at close range');
    for(const side of [-40,40])for(const z of [1.5,18,34]){
@@ -8100,9 +8110,9 @@ test('trackpad-only QA: bottom and top goal-face drags give distinct heights on 
    const from=h.app.camera.project(f.p.x,f.p.y),end=h.app.camera.project(f.goal,FIELD.cy+offset,aimZ);
    c.handlers.pointerdown(pointerEvent(h,from.x,from.y,21,'mouse'));
    c.handlers.pointermove(pointerEvent(h,end.x,end.y,21,'mouse'));
-   const intent=h.app.pointerAim(h.app.drag),preview=h.app.shotForecast();
+   const intent=h.app.pointerAim(h.app.drag),preview=inspectShot(h);
    c.handlers.pointerup(pointerEvent(h,end.x,end.y,21,'mouse'));
-   const pending=h.app.shotForecast(),k=f.m.pendingKick;
+   const pending=inspectShot(h),k=f.m.pendingKick;
    if(k)advanceToContact(f.m);
    pair.push({shot:intent.shot,committed:!!k?.shot,aimZ,z:preview?.crossing?.z,y:preview?.crossing?.y,pendingZ:pending?.crossing?.z,launchZ:f.m.ball.vz,target:k?.target,power:k?.power});
   }
@@ -8131,7 +8141,7 @@ function trackpadPlacement({period=1,range=180,carrierY=0,side=0,z=24,width=1180
 test('trackpad goal-face placement reaches high and low corners plus deliberate wide misses across views and angles',()=>{
  for(const period of [1,2])for(const range of [85,180,360,600])for(const carrierY of [-85,85])for(const width of [333,1180])for(const side of [-105,-50,50,105])for(const z of [1.5,34]){
   const {h,m,end}=trackpadPlacement({period,range,carrierY,width,height:757,side,z});
-  const intent=h.app.pointerAim(h.app.drag),f=h.app.shotForecast();
+  const intent=h.app.pointerAim(h.app.drag),f=inspectShot(h);
   assert.ok(intent.shot,'endpoint remains a shot '+JSON.stringify({period,range,carrierY,width,side,z}));
   assert.ok(Number.isFinite(intent.target.goalZ),'endpoint selects a height');
   assert.ok(Math.abs(f.crossing.y-(FIELD.cy+side))<.05,'lateral endpoint is respected '+JSON.stringify({period,range,carrierY,width,side,z,actual:f.crossing.y}));
@@ -8146,17 +8156,17 @@ test('trackpad absolute goal placement is independent of slightly off-player pre
   const {h,c,m,end}=trackpadPlacement({period,range:180,side:32,z:6,startOffset:offset});
   const low=h.app.pointerAim(h.app.drag),power=low.power;
   const high=h.app.camera.project(m.goalX(0),FIELD.cy+32,34);
-  c.handlers.pointermove(pointerEvent(h,high.x,high.y));const intent=h.app.pointerAim(h.app.drag),f=h.app.shotForecast();
+  c.handlers.pointermove(pointerEvent(h,high.x,high.y));const intent=h.app.pointerAim(h.app.drag),f=inspectShot(h);
   assert.equal(intent.power,power);assert.ok(intent.target.goalZ>low.target.goalZ+30);
   assert.ok(Math.abs(f.crossing.y-FIELD.cy-32)<.05);assert.ok(Math.abs(f.crossing.z-50)<.05);
-  c.handlers.pointerup(pointerEvent(h,high.x,high.y));const locked=h.app.shotForecast();assert.deepEqual(locked,f);
+  c.handlers.pointerup(pointerEvent(h,high.x,high.y));const locked=inspectShot(h);assert.deepEqual(locked,f);
   advanceToContact(m);assert.ok(m.ball.vz>0);assert.equal(m.shots[0],1);
  }
 });
 test('trackpad release launches actual 3D ball with unchanged fixed-step physics at 30 60 and 120 rendering Hz',()=>{
  for(const hz of [30,60,120])for(const mode of ['practice','shootout'])for(const z of [1.5,34]){
   const {h,c,m,end}=trackpadPlacement({mode,z});
-  const preview=h.app.shotForecast();c.handlers.pointerup(pointerEvent(h,end.x,end.y));
+  const preview=inspectShot(h);c.handlers.pointerup(pointerEvent(h,end.x,end.y));
   const launch=m.pendingKick.target.goalZ;let f=0;h.tick(100);
   while(m.pendingKick&&f<hz){h.draws.length=0;h.tick(100+(++f)*1000/hz);}
   assert.equal(m.pendingKick,null);assert.equal(launch>0,z>1.5);assert.equal(m.ball.vz>0,z>1.5);
@@ -8181,15 +8191,15 @@ test('trackpad shot help explains plain drag placement and distance-based power 
  assert.doesNotMatch(html,/addEventListener\('wheel'/);
 });
 
-test('trackpad off-screen goal frame accepts lateral and height placement from the same plain drag',()=>{
+test('a trackpad drag can still place a low or high shot when the goal is off-screen',()=>{
  for(const period of [1,2])for(const z of [1.5,34]){
   const {h,c,m,p}=trackpadPlacement({period,range:360,side:-32,z});
   h.app.camera.x=p.x;h.app.camera.y=p.y;h.app.camera.zoom=4.25;
-  const guide=h.app.goalAimGuide(p,null,null,true);assert.ok(guide);
+  const guide=h.app.goalDragProjection(p);assert.ok(guide);
   const at=h.app.camera.project(m.goalX(0),FIELD.cy-32,z),q={x:guide.origin.x+(at.x-guide.origin.x)*guide.scale,y:guide.origin.y+(at.y-guide.origin.y)*guide.scale};
   c.handlers.pointercancel(pointerEvent(h,q.x,q.y));c.handlers.pointerdown(pointerEvent(h,guide.origin.x,guide.origin.y));c.handlers.pointermove(pointerEvent(h,q.x,q.y));
   const intent=h.app.pointerAim(h.app.drag);assert.ok(intent.shot);assert.ok(Number.isFinite(intent.target.goalZ));
-  const f=h.app.shotForecast();assert.ok(Math.abs(f.crossing.y-(FIELD.cy-32))<.1);assert.ok(Math.abs(f.crossing.z-Math.max(0,(z-1.5)/.65))<.1);
+  const f=inspectShot(h);assert.ok(Math.abs(f.crossing.y-(FIELD.cy-32))<.1);assert.ok(Math.abs(f.crossing.z-Math.max(0,(z-1.5)/.65))<.1);
  }
 });
 
@@ -8212,8 +8222,7 @@ test('ordinary pointer pass into grass holds its endpoint and a reachable runner
   const intent=h.app.pointerAim(h.app.drag);
   assert.equal(intent.target.space,true);assert.equal(intent.target.receiverId,null);
   assert.ok(distance(intent.target,target)<.001);
-  h.app.render(0);
-  assert.ok(h.draws.some(d=>d.method==='fillText'&&String(d.args[0]).includes('INTO SPACE')));
+  aimFrame(h,b);
   c.handlers.pointerup(pointerEvent(h,b.x,b.y));advanceToContact(m);
   assert.equal(m.flight.directed,false);assert.equal(m.flight.space,true);
   assert.ok(distance(m.flight.target,target)<.001,'ball is not retargeted to a teammate');
@@ -8643,7 +8652,7 @@ test('a shot block shows weight transfer at contact and preserves its impact in 
  for(let i=0;i<24;i++)m.step(1/60,{dx:0,dy:0});
  assert.equal(h.app.playerPose(m.snapshot().players[p.id],m.ball).block,0);
 });
-test('touch pass power and target captions stay clear of the projected goal and its label in either direction',()=>{
+test('touch passes near goal keep one unadorned line even with the net out of view',()=>{
  for(const [width,height] of [[390,844],[333,505],[1366,768],[568,320]])for(const period of [1,2]){
   const h=uiHarness(html),c=h.elements.get('game');
   c.getBoundingClientRect=()=>({left:0,top:0,width,height});
@@ -8654,18 +8663,8 @@ test('touch pass power and target captions stay clear of the projected goal and 
   c.handlers.pointerdown(pointerEvent(h,start.x,start.y,32,'touch'));
   c.handlers.pointermove(pointerEvent(h,end.x,end.y,32,'touch'));
   const intent=h.app.pointerAim(h.app.drag);assert.equal(intent.shot,false);
-  h.draws.length=0;h.app.render(0);
-  const guide=h.app.goalAimGuide(f.p,intent);assert.ok(guide);
-  const tools=[];
-  for(let i=0;i<h.draws.length;i++){
-   const d=h.draws[i];
-   if(d.method!=='fillText'||!/^GOAL AIM|^PASS |^CHIP |^LOFT |^INTO SPACE/.test(d.args[0]))continue;
-   const bg=h.draws[i-1];assert.equal(bg.method,'fillRect');
-   const [left,top,w,hgt]=bg.args,rect={left,top,right:left+w,bottom:top+hgt};
-   for(const box of tools.concat(guide.reserved))assert.ok(panelOverlap(rect,box)<1e-7);
-   tools.push(rect);
-  }
-  assert.equal(tools.length,3);c.handlers.pointerup(pointerEvent(h,end.x,end.y,32,'touch'));
+  aimFrame(h,end);
+  c.handlers.pointerup(pointerEvent(h,end.x,end.y,32,'touch'));aimFrame(h,null);
   assert.equal(f.m.pendingKick.shot,false);
  }
 });
@@ -8799,7 +8798,7 @@ test('coarse-pointer restarts give short instructions and leave the kickoff rece
  h.chooseMode('practice');h.flush();
  for(const period of [1,2]){
   const m=installCueRestart(h,'Kick-off',0,period);
-  assert.equal(cue.textContent,'KICK-OFF · Hold + drag to a teammate’s feet. Slide up for a lob, then release');
+  assert.equal(cue.textContent,'KICK-OFF · Hold + drag to aim, then release to kick');
   assert.equal(messages.classList.contains('above-kickoff'),m.direction(0)<0);
   h.window.handlers.keydown(keyEvent('e'));advanceToContact(m);h.app.syncMatch();
   assert.equal(messages.classList.contains('above-kickoff'),false);

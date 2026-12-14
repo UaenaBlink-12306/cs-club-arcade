@@ -2,7 +2,7 @@
 
 [Play in the club arcade](https://cs-club-arcade.vercel.app/soccer-skills/index.html)
 
-## Camera, drag elevation and 2026 tournament · 2026-12-14
+## White aiming line, drag elevation and 2026 tournament · 2026-12-14
 
 ### Checks for this version
 
@@ -22,16 +22,19 @@ The game tests load the script in the shipped HTML. In particular, the input tes
 ### Repeatable play checks
 
 1. Open Soccer Skills from the arcade. Open **Choose country**, scroll to the bottom and choose a team. Its flag should appear beside its name and on the match scoreboard.
-2. Start practice. Drag to the boots of the same-side midfielder at kick-off. Raise the line up the player, then lower it without releasing. Look for the straight pass, low chip, high arc and return to the straight pass. Release once at head height. The shadow should move under the airborne ball and the midfielder should receive it. Repeat with the press starting on the passer’s upper body.
-3. In open play, aim at a teammate with a defender between you. A low ball can be intercepted. A higher pass can be headed away or descend behind the defender. Try a shorter line at the same angle. While moving toward goal, drag to a high corner and keep the pointer still, then lower the line. The shot marker should retain its chosen side.
+2. At kick-off in practice, drag to a midfielder’s boots. Slide up to the head and back down without releasing. Only one straight white line should appear. Its tip should follow the gesture without a target ring, name, angle or predicted path. Release at the boots to play low. Repeat at head height and watch the ball rise away from its shadow. The line should disappear as soon as the drag ends.
+3. Start one drag on the player’s shirt and another on open grass. Check that the line follows the pointer in the first case and the same displacement from the player in the second. Try a short pass, a high pass over a defender and a shot toward each corner. Cancellation, pause, a handoff and release should all clear the line.
 4. Start a fresh Cup and play three fixtures. After each matchday the number of results across the draw should be 24, 48 and 72. Reload after a match and select **Resume Cup**. The opponent, scores and bracket should be unchanged. Check the top eight under **Best thirds** against the 32 highlighted qualifiers under **All groups**.
 5. Check a group draw, a knockout tie, a semifinal loss and elimination. A group draw awards one point, a knockout tie allows extra time, and a semifinal loss leads to the third-place play-off. Eliminated teams can still view all 104 results.
 
 ### Additional checks in this release
 
+- The canvas checks compare a stationary kick-off with a held drag at several heights. One white stroke is the only additional drawing. Shots, passes, shootouts, wind-up and ball flight are checked for extra guides and captions.
+- Side-by-side checks against `99765cf` compared 22,047 drag inputs across nine screen sizes and both halves. The target, power and launch velocity matched the previous version for all 9,659 ground kicks and 12,388 lifted kicks.
+- With the frame clock paused at kick-off, Chromium, Firefox and WebKit reproduced ground passes, chips and lobs using the same line. Pixel comparisons with idle play found no changes outside the line.
 - Compared with commit `6d922d8`, the pitch width across the horizontal centre of the kick-off view increased by 54% at 1280×720, 48% at 2180×1312 and 41% at 390×844. The count of fully visible players at 1280×720 rose from five to twelve.
 - Chromium, Firefox and WebKit on Linux opened the game from the arcade, displayed all 53 SVG flags, and completed a drag-only lofted pass. The flag check sampled rendered pixels for every country. Physical Windows hardware was unavailable.
-- Chromium touch emulation covered reversing the height during one drag, cancelling, then releasing at five sizes from 333×505 to 1280×720. The receiver got one pass after the release. Cancellation left the ball with the original player.
+- Chromium touch emulation covered reversing the height during one drag, cancelling, then releasing at five sizes from 333×505 to 1280×720. Both low and high releases sent one pass. Cancellation left the ball with the original player.
 - Screen-space aiming checks covered both halves, 216 short-line cases, 24,840 goal targets while approaching the net and 12,480 ball flights. Static placement checks included the 2180×1312 capture size. A separate free-kick fixture varied the height of the same shot against a four-player wall. Contacts, saves and high misses were observed.
 - In both halves, a browser-driven free kick at the same corner was blocked at 0°, cleared the wall and scored at 19°, then went over the bar at 24°. These angles describe one fixed position. The result depends on range and power. Chromium at 1280×720, Firefox at 844×390 and WebKit at 390×844 all reproduced those outcomes.
 - A 40,000-tournament simulation covered every combination of eight qualifying third-place groups. Separate browser runs used prescribed scores to exercise the winner, group elimination and bronze screens, including extra time, reload and a fresh draw.

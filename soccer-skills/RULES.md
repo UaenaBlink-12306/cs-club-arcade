@@ -6,14 +6,14 @@ The arcade uses a scaled pitch and simplified football laws. The last rules audi
 
 ### Playing with a single drag
 
-Hold and drag to run. Keep the line in front of your player and release once to kick. You can start anywhere on the player, including the head, or steer from open grass. No modifier, second touch or height control is needed.
+Hold and drag to run. A single straight white line shows your aim. Start on the player to point at a spot on screen, or start on open grass to steer from the side. The tip follows the drag, even when a teammate moves past it. Release once to kick. The line disappears immediately.
 
 - **Ground pass.** Point the line at a teammate’s boots.
 - **Chip or lob.** Bring the line up the same teammate’s body. Aim at the chest to chip and the head to clear a marker. Lower it before release to take the height back out. A shorter line also works when the angle to the player’s upper body is distinct. When looking straight along the pass, drag onto the player to set the height precisely.
 - **Pass into space.** Angle the line up the screen for more lift. A flatter line stays low. Length controls power. Aim beyond a teammate to put the ball ahead of a run.
-- **Shoot.** Drag onto the goal or the smaller goal guide. Aim across the net to pick a side and move higher to raise the shot. Aiming above the bar can miss. In a side view you can also lift a short drive by angling above the line to the goal centre.
+- **Shoot.** Aim across the net to pick a side. Aim low for a drive or near the crossbar for a high shot. Aiming above the bar can miss. A shorter drag also works. In a side view, angle the line above the direction to the centre of goal to lift the ball.
 
-The solid curve previews the flight, the dashed line beneath it shows the ground path, and the meter shows launch angle and power. A dot marks the crest of a lofted pass. The ring is the intended target. A separate small ring shows an earlier bounce. The prediction uses the live gravity, air resistance and bounce model. A moving receiver can change the target until boot contact. Once the ball leaves the foot, defenders can block or head it away.
+The line stays straight at every height. There are no target rings, suggested receivers, power meters or predicted paths. The ball can still rise, curl, bounce and be intercepted. Watch the gap between the ball and its shadow after releasing.
 
 The wider view shows both wings earlier. The camera turns toward goal, keeps its angle steady during a continuous keyboard run and makes room for high balls and their shadows. Holding the pointer still keeps a selected receiver or goal point steady as the camera moves. Existing keyboard shortcuts and local two-player controls remain available.
 
@@ -34,7 +34,7 @@ See [FIFA World Cup 2026 regulations, articles 12–14 and Annexe C](https://dig
 
 ## Ball flight and player motion · 2026-12-13
 
-- **Place a shot.** Hold and drag to run. Near goal, drag onto the face of the goal or the smaller GOAL AIM guide. Aim low for a drive or just inside an upper corner for a curling shot. The dot marks the predicted crossing if no one intervenes. Release when the SHOT indicator shows the intended height and power. Aiming directly at a teammate keeps the pass option.
+- **Place a shot.** Drag toward a corner of the goal. Moving the tip higher raises the shot. Aiming directly at a teammate keeps the pass option.
 - **Read the bounce.** The launch angle compensates for the bend before the ball leaves the foot. After launch, air resistance, gravity, spin and the turf determine its path. Bounces lose height and pace. Rolling resistance brings the ball to a stop.
 - **Play the rebound.** Round uprights, the bar and their joins can deflect the ball back into play or into goal. A frame hit alone does not count as a second player touch. The original offside phase survives a ricochet. A body block counts for restart ownership. Opponents can contest a parry while the keeper recovers.
 - **Watch the feet.** The dribble moves ahead on alternating strides. The carrier leans through turns, plants a supporting boot and follows through with the striking leg. For a stationary restart, the taker lines up behind the spot. Arm and leg joints bend within their reach. Keepers track the ball and gather it from the point of contact.
@@ -64,8 +64,8 @@ The physics use arcade units. Outfield contact uses a low control radius and sim
 
 This pass fixes two reproduced shooting failures: a 150-pixel goal-directed drag previously queued a short pass because its endpoint stopped short of goal; and the keeper saved 25 of 27 controlled shots.
 
-- Within 360 field units of goal, a sufficiently powered goal-directed drag now selects a shot by direction. The aiming ray intersects the projected goal line, so drag length controls power rather than whether the endpoint physically reaches the net. This also corrects wide-angle distortion from extending a short ground vector through the angled camera. The preview and release share the same target resolver; it does not clamp aim inside the posts. Explicit teammate targets remain passes.
-- The meter shows the action, power and, for airborne deliveries, the launch angle. The camera smoothly looks toward the aim during preparation and flight while retaining the contact zoom lock. A short ball trail helps show flight direction.
+- A sufficiently long drag toward goal can select a shot by direction. The game uses the projected goal line to resolve that direction across the angled view. A short shot can reach the goal even when the tip is well short of it.
+- The camera turns toward the attack and holds its zoom steady through contact. Only the white line shows your aim during a drag.
 - A shot takes 140 ms to prepare and a pass takes 75 ms. The kicker plants one foot and turns the ball into the contact position with the other. A keeper can queue either kick as soon as a save is made. On a moving-ball catch, the keeper finishes gathering the ball before striking it, with contact no earlier than 240 ms after the catch. Losing possession cancels preparation. Maximum shot launch speed is 550 field units per second.
 - AI keepers react after 200 ms rather than immediately reading shot velocity, then move at a bounded speed. Normal hand reach is 14 field units, with a brief 18-unit visible dive window, replacing the previous instant 23-unit catch radius. Human-controlled local keepers remain responsive.
 - For fast shots, a moving outfield player can control a low ball within 8 units. Higher shots can glance off the torso, shoulders or head. Contact is resolved in order with the keeper, goal frame and whole-ball crossing. Slower deliveries retain their receiving assist.
@@ -77,7 +77,7 @@ In an earlier shooting balance review, the same 27 shots (three ranges, three st
 
 Physical pointer capture now survives possession loss, reception and selection changes. Running retains the held screen direction, mapped again for the new controlled player. A handoff reanchors the kick gesture at the last pointer position and disarms old kick intent. Move/drag again while continuing to hold to aim a fresh pass; simply releasing the old gesture does not shoot. This also handles loss and reacquisition of the same player between frames through the possession serial.
 
-Drag length affects pass power, and a small receiving assist snaps a clearly aimed nearby teammate target. Teammate targets stay passes even near goal. Release queues exactly one ownership-bound kick. Pointer cancellation, capture loss, pause, blur and phase changes clear input safely; secondary pointers cannot steal an active gesture. Simulated mouse and scaled-touch handler sequences cover actual flight to a receiver from kickoff and open play.
+Drag length affects pass power. The game can recognise an intended receiver and adjust the kick for their movement without moving the white line. Release queues exactly one kick. Losing the ball cancels it. Cancellation, pointer capture loss, pause, blur and changes of phase clear the gesture. Secondary pointers cannot take over a held drag.
 
 ## Geometry and deliberate limitations
 
@@ -101,19 +101,19 @@ Pan remains eased. Contextual widening is limited to 0.65 zoom units per second;
 
 Four added checks cover both flanks/goals/halves, desktop and portrait, full goal and carrier bounds, approach camera movement, contact locking, immediate wide-position shots, and UI selection of the attacking goal without requiring a drag. Existing projected pointer, scoring and replay tests remain in place. These are projection/DOM checks, not a claim of independently verified live camera feel.
 
-When the goal is still outside the usable viewport at shooting range, a compact **GOAL AIM** overlay supplies an immediate fallback. The two post dots lie exactly on the current projected rays to the real posts; their connecting segment is the aiming window. A green dot shows the current shot intersection, and an amber dot plus WIDE label identifies an attempt outside the posts. This is directional guidance, not a second goal or a guaranteed scoring zone; defenders and keepers still affect the shot. It disappears when the actual goal frame clears the HUD and screen edges, on loss of player possession, and outside live play.
+If the goal is partly outside the screen, short shots still use the direction of the actual posts. The game scales both axes together to make low and high shots possible before the camera has finished turning. The white line always stops at the drag tip.
 
-Three additional checks exercise the very first SHOT-capable frame without any camera settlement; every SHOT frame across a 131-frame (2.18-second) held approach in both halves and desktop/portrait layouts; real pointer release and single contact; exact post-ray geometry and between-post targeting; wide attempts; local sides; and replay/throw-in/opponent-possession suppression. They evaluate the production event handlers and projection math in the DOM harness. The overlay's live visual legibility still needs independent browser review. This follow-up does not accelerate the camera or change shot/keeper physics.
+Tests cover the first possible shot and a 131-frame approach in both halves and orientations. They check the short shot against the post positions, verify one actual contact and ensure that no miniature goal is drawn.
 
 ## Shot contact and aiming follow-up
 
 Fast low shots use the same eight-unit control radius for outfield players on both teams. Previously team-mates retained the nineteen-unit slow-ball receiving radius, which reproduced an immediate possession transfer beside the launch path during the contact frame. A directly intersecting team-mate or defender can still block the shot; this change adds no blanket launch immunity and leaves keeper handling and slow-pass control intact. This defect was reproduced in the current baseline; its introduction date has not been established.
 
-Pointer shot/pass intent now persists from preview through queued wind-up and contact. A wide-angle SHOT could previously become a pass because the projected target beyond the goal line exceeded the engine's separate target-coordinate heuristic. Intent is explicit now. Very wide rays outside the supported goal-sector window still preview and release as passes; teammate-target assistance remains a pass. Green guidance means the aiming ray crosses between the posts, not that a goal is guaranteed.
+The pass or shot chosen on release is retained through wind-up and contact. A wide shot can miss. A drag well outside the goal sector stays a pass.
 
-Guidance markers have dark contrast discs and a thicker backing; the opaque label chooses the least-overlapping location among nearby candidates while post positions remain on their exact aiming rays.
+The white line is drawn over players so its endpoint remains visible when pointing straight up or down the pitch.
 
-Five additional checks cover near-launch team-mate capture at 30/60/120 Hz for both teams and halves; real body blocks by either team versus adjacent non-contact; pointer-generated goals, keeper saves, misses and completed teammate passes in both halves on desktop/portrait; wide-ray pass consistency; and guide label placement/contrast geometry. The two bug-specific tests fail on the prior source and pass after the fix. Live readability still needs independent browser review.
+Tests cover nearby player contacts at 30, 60 and 120 Hz, direct blocks, goals, saves, misses, targeted passes and the absence of extra aiming graphics.
 
 ## Focused offside and goalkeeper audit
 
@@ -125,11 +125,11 @@ Cards and advantage were reviewed against [Law 12](https://www.theifab.com/laws/
 
 All eight added checks pass alongside the previous suite. Six seeded AI matches reached full time (four results, two level matches entering shootouts) without a stuck state. Those samples generated no new involvement calls; the new rules are demonstrated by deterministic scenarios, not claimed as independently verified in live play.
 
-## Honest shot forecast and limited advantage
+## Shot physics and limited advantage
 
-Shot forecasts use the same launch, air resistance, gravity, turf bounces and whole-ball crossing calculation as live play. The dashed path and goal marker can report LOW, LOFTED, WIDE, OVER BAR, SHORT or TIGHT MARGIN. Frame contact adds POST, BAR or ANGLE. IN OFF indicates a predicted goal after a ricochet. The calculation includes the ball radius and the rendered height scale.
+The engine can estimate goal-line crossings to judge advantage after a foul. This calculation uses the same launch, air resistance, gravity, turf bounces and whole-ball crossing rules as live play. The renderer draws no forecast.
 
-The **IF CLEAR** forecast runs during pointer preparation, wind-up and the opening part of flight. Camera movement after release cannot alter the chosen point. A defender or goalkeeper can still intervene. A direction-only shot stays low. Aiming on the goal face lets the player select elevation.
+Camera movement after release cannot alter a placed shot. A defender or goalkeeper can still intervene.
 
 For a detected careless late challenge, a clearly goal-bound shot already in flight can continue under an explicit advantage signal. The original offence, location and restart are retained. A goal satisfies the advantage; otherwise its next touch, exit or two-second expiry recalls the original free kick or penalty exactly once. A shot already projected wide or high gets the foul immediately. Pause freezes the trial. This is intentionally limited to finishing an imminent existing shot: broader possession-based advantage, successive offences, disciplinary severity, cards and full simultaneous-offence judgement remain outside scope.
 
@@ -138,6 +138,8 @@ Eight added tests cover actual crossing coordinates/heights at matching 30/60/12
 The player-level shot/power HUD now renders after the players, with an opaque backing and a reserved gap around the selection arrow. It prefers an above-arrow position and falls back to the side at viewport edges. A desktop/portrait regression checks actual draw order, non-overlap, unchanged aim and resulting goal/miss outcomes; the goal-plane marker and simulation remain unchanged.
 
 ## Earlier verification · 2026-11
+
+The dated notes below refer to earlier releases. References to aiming panels, shot forecasts, pass labels or a miniature goal describe graphics that have since been removed.
 
 These dated notes describe earlier versions. See the current Cup format, camera and controls at the top of this file.
 
