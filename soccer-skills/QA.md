@@ -2,19 +2,48 @@
 
 [Play in the club arcade](https://cs-club-arcade.vercel.app/soccer-skills/index.html)
 
-## Ball physics and movement · 2026-12-13
+## Camera, drag elevation and 2026 tournament · 2026-12-14
 
-### Repeatable checks
+### Checks for this version
 
-Run these commands from the repository root.
+Run the following from the repository root. The two source copies and the built game should be byte-identical.
 
 ```sh
 npm test
 npm run lint
 npm run build
+git diff --check
 cmp public/soccer-skills/index.html soccer-skills/index.html
 cmp public/soccer-skills/index.html dist/soccer-skills/index.html
 ```
+
+The game tests load the script in the shipped HTML. In particular, the input tests drive its canvas event handlers through the wind-up and actual ball contact. Tournament tests cover each route to the final and third-place play-off, the 90, 105 and 120 minute boundaries, shootouts, conduct, head-to-head ties and restoration of a saved run. They compare the Round of 32 with an independent digest of [FIFA’s 495 Annexe C rows](https://digitalhub.fifa.com/m/636f5c9c6f29771f/original/FWC2026_regulations_EN.pdf).
+
+### Repeatable play checks
+
+1. Open Soccer Skills from the arcade. Open **Choose country**, scroll to the bottom and choose a team. Its flag should appear beside its name and on the match scoreboard.
+2. Start practice. Drag to the boots of the same-side midfielder at kick-off. Raise the line up the player, then lower it without releasing. Look for the straight pass, low chip, high arc and return to the straight pass. Release once at head height. The shadow should move under the airborne ball and the midfielder should receive it. Repeat with the press starting on the passer’s upper body.
+3. In open play, aim at a teammate with a defender between you. A low ball can be intercepted. A higher pass can be headed away or descend behind the defender. Try a shorter line at the same angle. While moving toward goal, drag to a high corner and keep the pointer still, then lower the line. The shot marker should retain its chosen side.
+4. Start a fresh Cup and play three fixtures. After each matchday the number of results across the draw should be 24, 48 and 72. Reload after a match and select **Resume Cup**. The opponent, scores and bracket should be unchanged. Check the top eight under **Best thirds** against the 32 highlighted qualifiers under **All groups**.
+5. Check a group draw, a knockout tie, a semifinal loss and elimination. A group draw awards one point, a knockout tie allows extra time, and a semifinal loss leads to the third-place play-off. Eliminated teams can still view all 104 results.
+
+### Additional checks in this release
+
+- Compared with commit `6d922d8`, the pitch width across the horizontal centre of the kick-off view increased by 54% at 1280×720, 48% at 2180×1312 and 41% at 390×844. The count of fully visible players at 1280×720 rose from five to twelve.
+- Chromium, Firefox and WebKit on Linux opened the game from the arcade, displayed all 53 SVG flags, and completed a drag-only lofted pass. The flag check sampled rendered pixels for every country. Physical Windows hardware was unavailable.
+- Chromium touch emulation covered reversing the height during one drag, cancelling, then releasing at five sizes from 333×505 to 1280×720. The receiver got one pass after the release. Cancellation left the ball with the original player.
+- Screen-space aiming checks covered both halves, 216 short-line cases, 24,840 goal targets while approaching the net and 12,480 ball flights. Static placement checks included the 2180×1312 capture size. A separate free-kick fixture varied the height of the same shot against a four-player wall. Contacts, saves and high misses were observed.
+- In both halves, a browser-driven free kick at the same corner was blocked at 0°, cleared the wall and scored at 19°, then went over the bar at 24°. These angles describe one fixed position. The result depends on range and power. Chromium at 1280×720, Firefox at 844×390 and WebKit at 390×844 all reproduced those outcomes.
+- A 40,000-tournament simulation covered every combination of eight qualifying third-place groups. Separate browser runs used prescribed scores to exercise the winner, group elimination and bronze screens, including extra time, reload and a fresh draw.
+- At 1366×768 and 2180×1312, raising a long pass to head height and releasing once resulted in one completed pass and zero shots. This includes the receiver cushioning the ball with a header.
+- A Chromium run played all eight matches as Argentina with an accelerated clock. A driver read player and goal positions to aim and used only drag and release during play. The game determined the scores. Reloading after the group stage and quarterfinal preserved all 72 and 100 results respectively. The final against France ended on the trophy screen with all 104 results recorded and the completed save cleared. Automated aiming verifies progression but cannot measure human difficulty.
+
+### Prior versions
+
+The dated observations below use the builds and camera framing available on those dates. Their absolute mouse coordinates and older knockout-only Cup progression are historical.
+
+
+## Ball physics and movement · 2026-12-13
 
 The soccer tests exercise the embedded game code and its event handlers. They include first touches, foot placement, support-leg and arm lengths, kick timing, moving blocks, keeper catches and parries, frame ricochets, whole-ball crossings and replay interpolation. They also check goal framing, restart guidance, overlap between the aim labels and the goal, audio timing and the mute setting.
 

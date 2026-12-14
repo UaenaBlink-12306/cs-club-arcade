@@ -2,6 +2,36 @@
 
 The arcade uses a scaled pitch and simplified football laws. The last rules audit compared it with the 2026/27 IFAB Laws on 2026-11-12. The playable source is `public/soccer-skills/index.html`. Keep `soccer-skills/index.html` identical.
 
+## Drag controls and the 2026 Cup · 2026-12-14
+
+### Playing with a single drag
+
+Hold and drag to run. Keep the line in front of your player and release once to kick. You can start anywhere on the player, including the head, or steer from open grass. No modifier, second touch or height control is needed.
+
+- **Ground pass.** Point the line at a teammate’s boots.
+- **Chip or lob.** Bring the line up the same teammate’s body. Aim at the chest to chip and the head to clear a marker. Lower it before release to take the height back out. A shorter line also works when the angle to the player’s upper body is distinct. When looking straight along the pass, drag onto the player to set the height precisely.
+- **Pass into space.** Angle the line up the screen for more lift. A flatter line stays low. Length controls power. Aim beyond a teammate to put the ball ahead of a run.
+- **Shoot.** Drag onto the goal or the smaller goal guide. Aim across the net to pick a side and move higher to raise the shot. Aiming above the bar can miss. In a side view you can also lift a short drive by angling above the line to the goal centre.
+
+The solid curve previews the flight, the dashed line beneath it shows the ground path, and the meter shows launch angle and power. A dot marks the crest of a lofted pass. The ring is the intended target. A separate small ring shows an earlier bounce. The prediction uses the live gravity, air resistance and bounce model. A moving receiver can change the target until boot contact. Once the ball leaves the foot, defenders can block or head it away.
+
+The wider view shows both wings earlier. The camera turns toward goal, keeps its angle steady during a continuous keyboard run and makes room for high balls and their shadows. Holding the pointer still keeps a selected receiver or goal point steady as the camera moves. Existing keyboard shortcuts and local two-player controls remain available.
+
+### World Cup
+
+A fresh draw shuffles 48 teams into 12 groups of four, with one team from each pot, one or two UEFA members per group and at most one from each other confederation. All groups, including the host teams, are randomized. The default field is the 48 tournament participants. If you pick Denmark, Italy, Poland, Serbia or Ukraine, your team takes a randomly selected European play-off berth. These five countries remain available from the earlier game.
+
+1. **Group matches.** Play each opponent once. A win earns three points, a draw one and a loss zero. A draw after 90 minutes stands. After each matchday you can inspect all the other results under **All groups**. Each group opens into its six fixtures.
+2. **Group ties.** Compare points, goal difference and goals scored in matches among the tied teams. Reapply those three tests to a remaining tied subset. If still level, compare overall goal difference, goals scored, conduct score and the 11 June 2026 world ranking. Expand **Team records and tiebreakers** to see the figures on any screen.
+3. **Qualification.** The top two in each group advance. **Best thirds** ranks the 12 third-place teams by overall points, goal difference, goals scored, conduct and world ranking. The first eight join the other 24 qualifiers. The line under eighth place marks the cutoff.
+4. **Knockouts.** The actual set of qualifying groups selects the Round of 32 opponents from the 495 allocations in Annexe C. The winners go on to the Round of 16, quarterfinals, semifinals and final. Semifinal losers meet for third place. Ties go to two 15-minute periods of extra time, then a shootout if still level.
+5. **Results and saves.** The game simulates other matches using the draw seed and team ratings. It finishes the bracket after elimination so all 104 results are available. Each completed match saves your unfinished Cup locally if browser storage is available. Reopen the game and choose **Resume Cup**. The selector starts on the most recent unfinished run. Select another country to find its separate run.
+
+The game uses an accelerated clock and simplified discipline. Both sides in a live match get zero card deductions. Simulated fixtures can incur conduct deductions of 1, 3, 4 or 5 points per player or official. Higher conduct scores win. All teams have distinct ranking positions.
+
+See [FIFA World Cup 2026 regulations, articles 12–14 and Annexe C](https://digitalhub.fifa.com/m/636f5c9c6f29771f/original/FWC2026_regulations_EN.pdf) and the [June ranking archive](https://inside.fifa.com/fifa-world-ranking/men?dateId=FRS_Male_Football_20260401). The game embeds the flags as SVG symbols from [flag-icons 7.8.0](https://github.com/lipis/flag-icons/tree/v7.8.0) with its MIT notice. The artwork does not depend on platform emoji fonts.
+
+
 ## Ball flight and player motion · 2026-12-13
 
 - **Place a shot.** Hold and drag to run. Near goal, drag onto the face of the goal or the smaller GOAL AIM guide. Aim low for a drive or just inside an upper corner for a curling shot. The dot marks the predicted crossing if no one intervenes. Release when the SHOT indicator shows the intended height and power. Aiming directly at a teammate keeps the pass option.
@@ -35,7 +65,7 @@ The physics use arcade units. Outfield contact uses a low control radius and sim
 This pass fixes two reproduced shooting failures: a 150-pixel goal-directed drag previously queued a short pass because its endpoint stopped short of goal; and the keeper saved 25 of 27 controlled shots.
 
 - Within 360 field units of goal, a sufficiently powered goal-directed drag now selects a shot by direction. The aiming ray intersects the projected goal line, so drag length controls power rather than whether the endpoint physically reaches the net. This also corrects wide-angle distortion from extending a short ground vector through the angled camera. The preview and release share the same target resolver; it does not clamp aim inside the posts. Explicit teammate targets remain passes.
-- A compact SHOT/PASS percentage and power bar show the chosen action. The camera smoothly looks toward the aim during preparation and flight while retaining the contact zoom lock. A short ball trail helps show flight direction.
+- The meter shows the action, power and, for airborne deliveries, the launch angle. The camera smoothly looks toward the aim during preparation and flight while retaining the contact zoom lock. A short ball trail helps show flight direction.
 - A shot takes 140 ms to prepare and a pass takes 75 ms. The kicker plants one foot and turns the ball into the contact position with the other. A keeper can queue either kick as soon as a save is made. On a moving-ball catch, the keeper finishes gathering the ball before striking it, with contact no earlier than 240 ms after the catch. Losing possession cancels preparation. Maximum shot launch speed is 550 field units per second.
 - AI keepers react after 200 ms rather than immediately reading shot velocity, then move at a bounded speed. Normal hand reach is 14 field units, with a brief 18-unit visible dive window, replacing the previous instant 23-unit catch radius. Human-controlled local keepers remain responsive.
 - For fast shots, a moving outfield player can control a low ball within 8 units. Higher shots can glance off the torso, shoulders or head. Contact is resolved in order with the keeper, goal frame and whole-ball crossing. Slower deliveries retain their receiving assist.
@@ -61,7 +91,7 @@ Remaining gaps, **not implemented**:
 - Fully adjudicated throw-in foot/hand faults. The animation enforces a fixed legal delivery location; it does not simulate an illegal throw as an available action.
 - Detailed keeper hand-release/drop-kick animation, illegal deliberate handling and accidental double-kick interpretations. Forbidden catches are prevented by choosing foot control, rather than exposed as intentional misconduct.
 - Penalty infringement and retake decisions, illegal feints, accidental double kicks and detailed keeper foot placement. Positioning prevents encroachment. In open play the keeper can catch a shot or push a hard drive away at full stretch. Shootouts allow rebounds off the frame but end an attempt on a catch. The taker cannot play a rebound. Shootouts reuse standing kicks and omit the run-up, coin tosses, substitutions and eligibility changes. The home side kicks first at the fixed second-half attacking goal. The opponent chooses a seeded target and power. Flight and keeper contact determine the result.
-- Regulation real-time match duration, stoppage-time calculation and full tournament rounds. Cup play remains QF → SF → final; practice remains untimed.
+- Regulation real-time match duration and stoppage-time calculation. Practice remains untimed.
 
 ## Near-goal camera framing
 
@@ -108,6 +138,8 @@ Eight added tests cover actual crossing coordinates/heights at matching 30/60/12
 The player-level shot/power HUD now renders after the players, with an opaque backing and a reserved gap around the selection arrow. It prefers an above-arrow position and falls back to the side at viewport edges. A desktop/portrait regression checks actual draw order, non-overlap, unchanged aim and resulting goal/miss outcomes; the goal-plane marker and simulation remain unchanged.
 
 ## Earlier verification · 2026-11
+
+These dated notes describe earlier versions. See the current Cup format, camera and controls at the top of this file.
 
 The simulation and DOM suite at this checkpoint had 246 checks. New coverage includes charging/late-contact fouls for both teams and halves, clean-tackle controls, 30/60/120 Hz contact classification, direct-kick positioning/scoring, penalty keeper/arc positioning, backward rejection, actual penalty flight, saves, second touches, pause/resume and interval/full-time completion. It retains all earlier restart, boundary, offside and input tests. Added UI sequences move an already-held pointer through recovery and camera movement before releasing once, and simulate an actual goal-line miss through automatic goal-kick setup and held-pointer contact in desktop/portrait viewports.
 

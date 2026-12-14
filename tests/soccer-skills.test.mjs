@@ -1,13 +1,18 @@
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const html=readFileSync(new URL('../public/soccer-skills/index.html',import.meta.url),'utf8')
 const engine=html.split('// BEGIN SOCCER ENGINE')[1].split('// END SOCCER ENGINE')[0]
-const {SoccerMatch,NATIONS,FIELD,distance}=new Function(engine+';return {SoccerMatch,NATIONS,FIELD,distance};')()
+const {SoccerMatch,NATIONS,FIELD,distance,WorldCup,groupTable,compareRecords,cupWinner,cupLoser,THIRD_ALLOCATIONS,roundOf32,tracePass,kickBallState:launchState}=new Function(engine+
+  ';return {SoccerMatch,NATIONS,FIELD,distance,WorldCup,groupTable,compareRecords,cupWinner,cupLoser,THIRD_ALLOCATIONS,roundOf32,tracePass,kickBallState};')()
 
 
-function uiHarness(html){
+function uiHarness(html,storage){
+  // The DOM double only needs UI elements. Do not rescan the vector artwork
+  // for every match. SVG references are checked against the full source below.
+  html=html.replace(/<svg [^>]*width="0" height="0" aria-hidden="true"[^>]*>[\s\S]*?<\/svg>/,'');
   const elements=new Map(),timers=new Map(),timerDelays=[];let tid=0,animation=null;const draws=[];
   const drawing=new Proxy({}, {get:(_,key)=>key==='canvas'?{}:key==='createLinearGradient'?(()=>({addColorStop(){}})):((...args)=>{
     if(args.some(v=>typeof v==='number'&&!Number.isFinite(v)))throw Error('Nonfinite canvas '+String(key));
@@ -34,9 +39,9 @@ function uiHarness(html){
     addEventListener(type,cb){this.handlers[type]=cb;}};
   const window={handlers:{},addEventListener(type,cb){this.handlers[type]=cb;}};
   const script='let drawnBall=null;const drawnPlayers=new Map(),drawnMarkers=new Map();const drawnPaths=[];let drawnAim=null,drawnForecast=null,drawnIndicatorShot=null;\n'+html.match(/<script>([\s\S]*?)<\/script>/)[1].replace('function drawBall(b){','function drawBall(b){drawnBall={...b};').replace('function drawPlayer(p,marker,ball){','function drawPlayer(p,marker,ball){drawnPlayers.set(p.id,{...p});drawnMarkers.set(p.id,{...marker});').replace('function groundPath(points,fill,stroke,width=2){',"function groundPath(points,fill,stroke,width=2){if(stroke==='#30efff')drawnPaths.push(points.map(p=>p.slice()));").replace('function drawPlayerAimHUD(p,intent,forecast){','function drawPlayerAimHUD(p,intent,forecast){drawnAim={p:{...p},intent};').replace('function drawShotForecast(prediction){','function drawShotForecast(prediction){drawnForecast=prediction;').replace('function drawControlledIndicators(shot){','function drawControlledIndicators(shot){drawnIndicatorShot=shot;');
-  const app=new Function('document','window','setTimeout','clearTimeout','requestAnimationFrame',
-    script+'\nreturn {get drawnBall(){return drawnBall},drawnPlayers,drawnMarkers,drawnPaths,get drawnAim(){return drawnAim},get drawnForecast(){return drawnForecast},get drawnIndicatorShot(){return drawnIndicatorShot},localShotIntent,localShotPreview,localScreenDirection,localMovement,netSample,netOffset,goalResponse,playerOrigin,playerHeading,ballSample,goalCelebrationFrame,interpolateLiveFrame,liveRenderSample,interpolateDribbleBall,replayDribbleBall,get match(){return match},get view(){return view},get round(){return round},get champion(){return champion},get drag(){return drag},setTeam,startMatch,syncMatch,continueCup,frame,camera,render,point,playerPose,playerSkeleton,playerMesh,playerWorldTransform,keeperHeldBall,outfieldControlledBall,gaitAmplitude,GAIT_CYCLE_SCALE,playerMarkers,input,bracketMarkup,cupFinalists,opponentFor,replaySample,goalAimGuide,pointerAim,shotForecast,aimPanelObstacles,matchKits,currentKits,kitContrast,edgePointer,controlEdgeObstacles,controlledIndicators,drawControlledIndicators};'
-  )(document,window,(fn,delay)=>{timerDelays.push(delay);timers.set(++tid,fn);return tid;},id=>timers.delete(id),fn=>{animation=fn;});
+  const app=new Function('document','window','setTimeout','clearTimeout','requestAnimationFrame','localStorage',
+    script+'\nreturn {get drawnBall(){return drawnBall},drawnPlayers,drawnMarkers,drawnPaths,get drawnAim(){return drawnAim},get drawnForecast(){return drawnForecast},get drawnIndicatorShot(){return drawnIndicatorShot},localShotIntent,localShotPreview,localScreenDirection,localMovement,netSample,netOffset,goalResponse,playerOrigin,playerHeading,ballSample,goalCelebrationFrame,interpolateLiveFrame,liveRenderSample,interpolateDribbleBall,replayDribbleBall,get match(){return match},get view(){return view},get round(){return round},get champion(){return champion},get drag(){return drag},setTeam,startMatch,syncMatch,continueCup,frame,camera,render,point,playerPose,playerSkeleton,playerMesh,playerWorldTransform,keeperHeldBall,outfieldControlledBall,gaitAmplitude,GAIT_CYCLE_SCALE,playerMarkers,input,bracketMarkup,WorldCup,get cup(){return cup},displayCupPage,openCup,tracePass,kickBallState,groupTable,opponentFor,replaySample,goalAimGuide,pointerAim,shotForecast,aimPanelObstacles,matchKits,currentKits,kitContrast,edgePointer,controlEdgeObstacles,controlledIndicators,drawControlledIndicators};'
+  )(document,window,(fn,delay)=>{timerDelays.push(delay);timers.set(++tid,fn);return tid;},id=>timers.delete(id),fn=>{animation=fn;},storage);
   return {app,elements,go,penalties,document,window,draws,timerDelays,flush(){let n=0;while(timers.size&&n++<50){const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}},
     flushUntilMatch(){let n=0;while(!app.match&&timers.size&&n++<50){const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}assert.equal(app.view,'match');},
     tick(t){animation(t);},click(id){elements.get(id).onclick();},
@@ -167,6 +172,265 @@ test('halftime swaps directions and practice never ends on the match clock',()=>
  const practice=new SoccerMatch(NATIONS[0],NATIONS[2],'practice');practice.giveBall(practice.owner);practice.minute=100;practice.step(1/60);
  assert.equal(practice.phase,'playing');assert.ok(practice.minute>100);
 });
+function checkFlag(node,team){
+ assert.equal(node.dataset.country,team.code);
+ assert.ok(node.innerHTML.includes('<use href="#flag-'+team.code+'"/>'));
+}
+function playCupGame(h,score=[2,0]){
+ const game=h.app.cup.next;
+ h.click('startMatch');h.flush();const m=h.app.match;
+ assert.equal(m.cupFixture,game);assert.equal(m.home.code,NATIONS[h.app.cup.player].code);
+ m.score=score.slice();m.period=2;m.endPeriod();h.app.syncMatch();
+ assert.equal(h.app.view,'full');h.click('continueCup');
+}
+function openKnockouts(h){
+ h.chooseMode('cup');
+ for(let i=0;i<3;i++)playCupGame(h);
+ assert.equal(h.app.cup.stage,3);
+}
+
+
+// World Cup 2026. Use fixtures independent of the engine's routing tables for
+// the competition format and test the live UI against actual tournament runs.
+test('each Cup draw has twelve shuffled groups, valid confederations and a single round robin',()=>{
+ const signatures=Array.from({length:12},()=>new Set());
+ for(let seed=1;seed<=120;seed++){
+  const player=seed%NATIONS.length,run=new WorldCup(player,seed*10937);
+  const field=run.groups.flatMap(g=>g.teams);
+  assert.equal(run.groups.map(g=>g.letter).join(''),'ABCDEFGHIJKL');
+  assert.equal(new Set(field).size,48);assert.ok(field.includes(player));
+  assert.deepEqual(run.rounds.map(r=>r.length),[24,24,24]);
+  assert.deepEqual(new WorldCup(player,run.seed).groups,run.groups);
+  for(const [i,g] of run.groups.entries()){
+   signatures[i].add([...g.teams].sort().join('/'));
+   const confeds=g.teams.map(id=>NATIONS[id].confed),uefa=confeds.filter(c=>c==='UEFA').length;
+   assert.ok(uefa===1||uefa===2);assert.equal(new Set(confeds).size,5-uefa);
+   assert.deepEqual(g.teams.map(id=>NATIONS[id].pot||4).sort(),[1,2,3,4]);
+   const pairs=g.fixtures.map(f=>[...f.teams].sort().join('/'));
+   assert.equal(new Set(pairs).size,6);
+   for(const day of [0,1,2]){
+    const dayTeams=g.fixtures.filter(f=>f.day===day).flatMap(f=>f.teams);
+    assert.deepEqual(dayTeams.sort(),[...g.teams].sort());
+   }
+  }
+ }
+ assert.ok(signatures.every(set=>set.size>90),'all twelve groups change between draws');
+});
+
+test('equal points use head-to-head, reapplying to a remaining tie before overall goals, conduct and rank',()=>{
+ const teams=[0,1,2,3];
+ const table=(scores,cards=[])=>groupTable({teams,fixtures:[[0,1],[1,2],[2,0],[0,3],[1,3],[2,3]].map(([a,b],i)=>({
+  teams:[a,b],score:scores[i],conduct:cards[i]||[0,0]
+ }))});
+ // Three teams on six. C wins their mini-table. A and B still tie in it.
+ // A beat B, even though B's overall goal difference is much better.
+ const triple=table([[2,0],[2,1],[3,0],[1,0],[10,0],[1,0]]);
+ assert.deepEqual(triple.map(r=>r.team),[2,0,1,3]);
+ assert.deepEqual(triple.map(r=>r.points),[6,6,6,0]);assert.ok(triple[1].gd<triple[2].gd);
+ const allDraws=Array.from({length:6},()=>[0,0]);
+ assert.deepEqual(table(allDraws).map(r=>r.team),[1,2,3,0]);
+ assert.deepEqual(table(allDraws,[[0,-4],[-1,-3],[0,0],[0,-1]]).map(r=>r.team),[0,3,2,1]);
+ const overall=table([[1,1],[0,0],[0,0],[0,0],[1,1],[0,0]]);
+ assert.deepEqual(overall.map(r=>r.team),[1,3,0,2]);
+ const example={points:3,gd:-1,gf:2,conduct:-4,team:1};
+ for(const advantage of [{points:4,gd:-99},{gd:0,gf:0},{gf:3,conduct:-20},{conduct:-3}]){
+  assert.ok(compareRecords({...example,team:0,...advantage},example)<0);
+ }
+ assert.ok(compareRecords({...example,team:0},example)>0);
+});
+
+test('Annexe C covers all 495 combinations of qualifying thirds with the exact 2026 round-of-32 matchups',()=>{
+ const alphabet='ABCDEFGHIJKL';
+ const tables=[...alphabet].map(group=>[1,2,3,4].map(place=>({team:place+group})));
+ const expected=['2A 2B','1E ABCDF','1F 2C','1C 2F','1I CDFGH','2E 2I','1A CEFHI','1L EHIJK',
+  '1D BEFIJ','1G AEHIJ','2K 2L','1H 2J','1B EFGIJ','1J 2H','1K DEIJL','2D 2G'];
+ assert.equal(THIRD_ALLOCATIONS.size,495);
+ // SHA-256 of the sorted eight-letter rows transcribed independently from
+ // FIFA's Annexe C, columns 1A, 1B, 1D, 1E, 1G, 1I, 1K, 1L, joined by LF.
+ assert.equal(createHash('sha256').update([...THIRD_ALLOCATIONS.values()].sort().join('\n')).digest('hex'),
+  '1b08f82e6011e94f85990010e6811cec0d214e82eef6e47c07741ede0d4998b9');
+ let count=0;
+ for(let mask=0;mask<4096;mask++){
+  const key=[...alphabet].filter((_,i)=>mask>>i&1).join('');
+  if(key.length!==8)continue;
+  count++;
+  const thirds=[...key].reverse().map(group=>({group}));
+  const games=roundOf32(tables,thirds),opponents={};
+  assert.equal(new Set(games.flatMap(f=>f.teams)).size,32);
+  for(const [index,game] of games.entries()){
+   const [left,right]=expected[index].split(' '),[a,b]=game.teams;
+   assert.equal(game.number,index+73);assert.equal(a,left);
+   if(right.length===2)assert.equal(b,right);
+   else{
+    assert.equal(b[0],'3');assert.ok(right.includes(b[1]));assert.ok(key.includes(b[1]));
+    opponents[a[1]]=b[1];
+   }
+  }
+  assert.equal([...'ABDEGIKL'].map(g=>opponents[g]).join(''),THIRD_ALLOCATIONS.get(key));
+ }
+ assert.equal(count,495);
+});
+
+test('the player gets three group matches, unrelated games are simulated and the best eight thirds join the last 32',()=>{
+ const results=new Set(),cutoff=new Set();
+ for(let seed=1;seed<=240;seed++){
+  const run=new WorldCup(seed%NATIONS.length,seed*57);
+  const opponents=[];
+  for(let day=0;day<3;day++){
+   const opponent=run.opponent;opponents.push(opponent);
+   const game=run.next,score=day===1?[2,1]:[0,1];
+   assert.equal(game.day,day);assert.ok(run.record(score));
+   assert.deepEqual(game.score,game.teams[0]===run.player?score:[...score].reverse());
+   assert.ok(run.rounds[day].every(f=>f.score&&f.conduct));
+   assert.ok(run.tables.flat().every(row=>row.played===day+1));
+   if(day<2)assert.ok(run.rounds[day+1].every(f=>!f.score));
+  }
+  assert.equal(new Set(opponents).size,3);
+  const field=run.rounds[3].flatMap(f=>f.teams);
+  const qualifiers=[...run.tables.flatMap(t=>t.slice(0,2)),...run.thirds.slice(0,8)].map(r=>r.team);
+  assert.deepEqual(field.sort(),qualifiers.sort());assert.equal(new Set(field).size,32);
+  const position=run.thirds.findIndex(r=>r.team===run.player);
+  if(position>=0){
+   assert.equal(run.finished,position>=8);
+   cutoff.add(position<8?'advanced':'out');
+   if(position===7||position===8)cutoff.add(position);
+  }
+  assert.equal(run.finished,!field.includes(run.player));
+  results.add(run.rounds[0][0].score.join('/'));
+ }
+ assert.deepEqual(cutoff,new Set(['out','advanced',7,8]));assert.ok(results.size>12);
+});
+
+test('all 104 matches resolve correctly, including the bronze game, the final and shootouts',()=>{
+ const feeds=[[74,77],[73,75],[76,78],[79,80],[83,84],[81,82],[86,88],[85,87],
+   [89,90],[93,94],[91,92],[95,96],[97,98],[99,100],[101,102],[101,102]];
+ for(const [lostRound,placing] of [[0,'Eliminated · Group'],[3,'Eliminated · Round of 32'],[4,'Eliminated · Round of 16'],
+   [5,'Eliminated · Quarterfinal'],[6,'Third place'],[6,'Fourth place'],[7,'Runners-up'],[8,'World champions']]){
+  const run=new WorldCup(1,5331+lostRound);
+  while(!run.finished){
+   if(run.stage===7)assert.equal(run.next.number,lostRound===6?103:104);
+   const lost=lostRound===0||lostRound===run.stage||run.stage===7&&placing==='Fourth place';
+   if(run.stage===3){
+    const ledger=JSON.stringify(run);
+    for(const [goals,pens] of [[null,null],['00',null],[[1,-1],null],[[1,1],null],[[1,1],[2,2]],[[1,1],[1.5,2]]]){
+     assert.equal(run.record(goals,pens),false);assert.equal(JSON.stringify(run),ledger);
+    }
+   }
+   assert.ok(run.stage<3?run.record(lost?[0,2]:[2,0]):run.record([1,1],lost?[4,5]:[5,4]));
+  }
+  assert.ok(run.placing.startsWith(placing));assert.equal(run.champion===1,lostRound===8);
+  assert.deepEqual(run.rounds.map(r=>r.length),[24,24,24,16,8,4,2,2]);
+  const games=run.rounds.flat();assert.equal(games.length,104);
+  assert.equal(games.filter(g=>g.teams.includes(1)).length,run.played.length);
+  assert.equal(run.record([3,2]),false);
+  for(const round of run.rounds){
+   assert.equal(new Set(round.flatMap(g=>g.teams)).size,2*round.length);
+   for(const f of round){
+    assert.ok(f.score.every(g=>Number.isInteger(g)&&g>=0));
+    if(!f.number)continue;
+    assert.ok(Number.isInteger(cupWinner(f)));
+    assert.equal(!!f.penalties,f.score[0]===f.score[1]);
+    if(f.penalties)assert.ok(f.extra);
+    if(f.number>=89){
+     const expected=feeds[f.number-89].map(n=>(f.number===103?cupLoser:cupWinner)(games[n-1]));
+     assert.deepEqual(f.teams,expected);
+    }
+   }
+  }
+ }
+});
+
+test('group draws finish at 90 and tied knockout games switch ends at 105 and reach penalties only at 120',()=>{
+ for(const decided of [false,true]){
+  const h=uiHarness(html);h.chooseMode('cup');
+  playCupGame(h,[1,1]);
+  const game=h.app.cup.played[0];
+  assert.equal(game.extra,undefined);assert.equal(game.penalties,undefined);
+  assert.equal(h.app.cup.tables.flat().find(r=>r.team===0).points,1);
+  playCupGame(h);playCupGame(h);assert.equal(h.app.cup.stage,3);
+  h.click('startMatch');h.flush();const m=h.app.match;
+  const whistle=minute=>{
+   m.giveBall(m.owner);m.minute=minute-.001;m.step(1/60);h.app.syncMatch();
+   assert.equal(m.minute,minute);
+  };
+  m.period=2;m.score=[2,2];whistle(90);
+  assert.equal(h.app.view,'half');assert.ok(!m.penalties);
+  assert.equal(h.elements.get('intervalName').textContent,'EXTRA TIME');
+  assert.equal(h.elements.get('resume').textContent,'PLAY EXTRA TIME');
+  h.click('resume');assert.equal(m.period,3);assert.equal(m.owner.team,0);
+  assert.ok(h.elements.get('clock').textContent.startsWith('ET 90'));
+  assert.equal(m.direction(0),-1);
+  if(decided)m.score=[3,2];
+  whistle(105);assert.equal(m.period,4);assert.ok(!m.penalties);
+  assert.equal(m.direction(0),1);assert.equal(m.owner.team,1);
+  assert.equal(h.app.view,'match');
+  whistle(120);
+  if(decided){
+   assert.equal(h.app.view,'full');assert.ok(!m.penalties);
+   assert.equal(h.app.cup.stage,4);assert.ok(h.app.cup.played[3].extra);
+  }else{
+   assert.equal(m.penalties.stage,'aim');assert.equal(h.app.cup.stage,3);
+   assert.equal(h.elements.get('clock').textContent,'PENS');
+  }
+ }
+});
+
+test('Cup resume reproduces every score, draw, shootout and opponent and keeps nations independent',()=>{
+ const entries=new Map(),storage={getItem:key=>entries.get(key)??null,setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)};
+ const start=uiHarness(html,storage);openKnockouts(start);
+ start.click('startMatch');start.flush();const m=start.app.match;m.period=4;m.endPeriod();
+ while(!m.penalties.done){playShootoutKick(m,m.penalties.turn===0?'goal':'save');start.app.syncMatch();start.click('nextPenalty');}
+ const expected=start.app.cup;
+ assert.ok(expected.played[3].penalties);assert.equal(entries.size,1);
+ const h=uiHarness(html,storage);assert.ok(!h.elements.get('resumeCup').classList.contains('hidden'));
+ h.click('next');assert.ok(h.elements.get('resumeCup').classList.contains('hidden'));
+ h.chooseMode('cup');playCupGame(h,[0,1]);assert.equal(entries.size,2);
+ h.chooseMode('team');h.click('prev');h.click('resumeCup');
+ const restored=h.app.cup;
+ assert.equal(restored.seed,expected.seed);assert.deepEqual(restored.rounds,expected.rounds);
+ assert.deepEqual(restored.tables,expected.tables);assert.equal(restored.opponent,expected.opponent);
+ assert.equal(h.app.round,4);assert.equal(restored.placing,'');
+ playCupGame(h);playCupGame(h);
+ playCupGame(h,[0,2]);assert.equal(h.app.cup.next.number,103);assert.equal(entries.size,2);
+ const bronze=uiHarness(html,storage);bronze.click('resumeCup');
+ assert.equal(bronze.app.cup.name,'Third-place play-off');playCupGame(bronze);
+ assert.equal(bronze.app.cup.placing,'Third place');assert.equal(entries.size,1);
+ bronze.chooseMode('team');assert.ok(bronze.elements.get('resumeCup').classList.contains('hidden'));
+ bronze.click('next');bronze.click('resumeCup');
+ assert.equal(bronze.app.cup.stage,1);assert.equal(bronze.app.cup.played.length,1);
+});
+
+test('reopening the game selects the most recent valid unfinished Cup with a one-click resume',()=>{
+ const entries=new Map(),storage={getItem:k=>entries.get(k)??null,setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)};
+ const h=uiHarness(html,storage);h.click('next');h.chooseMode('cup');playCupGame(h,[2,2]);
+ const old=h.app.cup;h.chooseMode('team');h.click('next');h.chooseMode('cup');playCupGame(h,[2,1]);
+ const latest=h.app.cup;
+ assert.equal(old.player,1);assert.equal(latest.player,2);
+ // Make the order explicit even on a simulated clock.
+ const setTime=(code,t)=>{const k='club.worldcup.v1.'+code;entries.set(k,JSON.stringify({...JSON.parse(entries.get(k)),savedAt:t}));};
+ setTime('ARG',100);setTime('CRO',200);
+ entries.set('club.worldcup.v1.FRA','corrupt');
+ entries.set('club.worldcup.v1.ENG',JSON.stringify({savedAt:300,seed:2,results:[]}));
+ const reload=uiHarness(html,storage);
+ assert.equal(reload.elements.get('teamName').textContent,'Croatia');
+ assert.ok(reload.elements.get('resumeCup').textContent.includes('CRO'));
+ reload.click('resumeCup');assert.deepEqual(reload.app.cup.rounds,latest.rounds);
+ reload.chooseMode('team');reload.click('prev');reload.click('resumeCup');
+ assert.deepEqual(reload.app.cup.rounds,old.rounds);
+});
+
+test('malformed or disabled local storage never prevents a new Cup',()=>{
+ for(const storage of [
+  {getItem:()=>'{bad'},
+  {getItem:()=>JSON.stringify({seed:-6,results:[[[3,1],null,false]]})},
+  {getItem:()=>JSON.stringify({seed:24,results:[[[3,null],null,false]]})},
+  {getItem(){throw Error('disabled')},setItem(){throw Error('disabled')}}
+ ]){
+  const h=uiHarness(html,storage);assert.ok(h.elements.get('resumeCup').classList.contains('hidden'));
+  h.chooseMode('cup');playCupGame(h);assert.equal(h.app.cup.played.length,1);
+ }
+});
+
 test('selected nation propagates through selection, loading, HUD and results for all nations',()=>{
  for(let n=0;n<NATIONS.length;n++){
   const h=uiHarness(html);
@@ -174,27 +438,30 @@ test('selected nation propagates through selection, loading, HUD and results for
   assert.equal(h.elements.get('teamName').textContent,NATIONS[n].name);
   h.chooseMode('cup');h.click('startMatch');
   assert.equal(h.elements.get('loadingTitle').textContent,NATIONS[n].name);
-  assert.equal(h.elements.get('loadingFlag').textContent,NATIONS[n].flag);
+  checkFlag(h.elements.get('loadingFlag'),NATIONS[n]);
   h.flush();
   assert.equal(h.elements.get('homeName').textContent,NATIONS[n].name);
-  assert.equal(h.elements.get('homeFlag').textContent,NATIONS[n].flag);
+  checkFlag(h.elements.get('homeFlag'),NATIONS[n]);
   h.app.match.score=[2,1];h.app.match.finish();h.app.syncMatch();
-  assert.ok(h.elements.get('resultMsg').textContent.includes(NATIONS[n].name+' wins!'));
+  assert.match(h.elements.get('resultMsg').textContent,/^Win! .*3 points/);
   assert.ok(h.elements.get('resultScore').textContent.startsWith(NATIONS[n].name));
  }
 });
-test('practice skips cup setup; cup advances QF to SF to final and a loss resets the run',()=>{
+test('practice starts immediately and a Cup runs from three group matches through the final',()=>{
  const practice=uiHarness(html);practice.chooseMode('practice');
  assert.equal(practice.app.view,'loading');practice.flush();assert.equal(practice.app.match.mode,'practice');
- const cup=uiHarness(html);cup.chooseMode('cup');
- for(let round=0;round<3;round++){
-  assert.equal(cup.app.round,round);cup.click('startMatch');cup.flush();
-  cup.app.match.score=[1,0];cup.app.match.finish();cup.app.syncMatch();cup.click('continueCup');
+ const h=uiHarness(html);h.chooseMode('cup');
+ for(let stage=0;stage<8;stage++){
+  assert.equal(h.app.round,stage);playCupGame(h);
  }
- assert.ok(cup.app.champion);assert.equal(cup.elements.get('trophyTitle').textContent,'Cup champions!');
- cup.click('startMatch');cup.flush();cup.app.match.score=[0,1];cup.app.match.finish();cup.app.syncMatch();
- assert.ok(!cup.elements.get('resultMsg').textContent.startsWith('Congratulations'));
- cup.click('continueCup');assert.equal(cup.app.round,0);assert.equal(cup.app.champion,false);
+ assert.ok(h.app.champion);assert.equal(h.app.cup.champion,0);
+ assert.equal(h.elements.get('roundName').textContent,'World champions');
+ h.click('startMatch');assert.equal(h.app.round,0);assert.ok(!h.app.champion);
+ playCupGame(h,[0,1]);assert.equal(h.app.round,1);
+ playCupGame(h,[1,1]);assert.equal(h.app.round,2);
+ playCupGame(h,[0,3]);assert.ok(h.app.cup.finished);assert.ok(!h.app.champion);
+ assert.match(h.app.cup.placing,/^Eliminated · Group /);
+ assert.equal(h.elements.get('startMatch').textContent,'PLAY ANOTHER CUP');
 });
 test('pointer hold moves the active player; release kicks; cancellation does not kick',()=>{
  const h=uiHarness(html);h.chooseMode('practice');h.flush();
@@ -228,7 +495,8 @@ test('local multiplayer has distinct setup and never claims online play',()=>{
 test('a 0–0 regulation finish never declares the selected team the winner',()=>{
  const h=uiHarness(html);h.chooseMode('cup');h.click('startMatch');h.flush();
  h.app.match.giveBall(h.app.match.owner);h.app.match.period=2;h.app.match.minute=89.999;h.app.match.step(1/60);h.app.syncMatch();
- assert.equal(h.app.view,'match');assert.equal(h.app.match.penalties.stage,'aim');assert.equal(h.app.match.winner(),null);
+ assert.equal(h.app.view,'full');assert.ok(!h.app.match.penalties);assert.equal(h.app.match.winner(),null);
+ assert.equal(h.app.cup.stage,1);assert.match(h.elements.get('resultMsg').textContent,/Draw\. .*1 point\./);
  assert.ok(!h.elements.get('resultMsg').textContent.includes('Congratulations'));
 });
 test('pause menu restarts a match and practice can finish without a timed result',()=>{
@@ -268,14 +536,14 @@ test('six seeded matches finish without nonfinite coordinates or repeated-goal l
    assert.ok(m.players.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
    assert.ok(Number.isFinite(m.ball.x)&&Number.isFinite(m.ball.y));
   }
-  assert.equal(m.phase,'full');assert.equal(m.minute,90);assert.ok(m.winner()!==null);
+  assert.equal(m.phase,'full');assert.equal(m.minute,m.period>2?120:90);assert.ok(m.winner()!==null);
   assert.ok(m.tackles+m.interceptions[0]+m.interceptions[1]>0);assert.ok(m.passes[0]+m.passes[1]>0);
  }
 });
 
 test('shootout labels wait for both fifth kicks and stay in sudden death during its reply kick',()=>{
- const h=uiHarness(html);h.chooseMode('cup');h.click('startMatch');h.flush();
- const m=h.app.match;m.finish();h.app.syncMatch();
+ const h=uiHarness(html);openKnockouts(h);h.click('startMatch');h.flush();
+ const m=h.app.match;m.period=4;m.endPeriod();h.app.syncMatch();
  for(let kick=0;kick<12;kick++){
   const label=kick>=10?'Sudden death':'Round '+(Math.floor(kick/2)+1);
   assert.equal(h.elements.get('penaltyPrompt').textContent,label+' · '+(kick%2===0?'Aim and release to shoot':'Move your goalkeeper'));
@@ -391,7 +659,7 @@ test('touch guidance is selected before first input and landscape returns to hor
  canvas.getBoundingClientRect=()=>({left:0,top:0,width:1280,height:720});h.app.render(1/60);
  const c=h.app.camera,a=c.project(68,318),b=c.project(1032,318);
  assert.equal(c.portrait,false);assert.ok(Math.abs(a.y-b.y)<c.height*.6);assert.ok(b.x>a.x);
- assert.ok(c.zoom>4&&c.zoom<4.3);
+ assert.ok(c.zoom>2.5&&c.zoom<2.9);
  const desktop=uiHarness(html);desktop.chooseMode('practice');desktop.flush();
  assert.ok(desktop.elements.get('hint').textContent.includes('Aim + release to kick'));
 });
@@ -460,9 +728,9 @@ test('new menu stats, trophy teams and circular loading stay in sync with team s
  const h=uiHarness(html);h.click('next');
  assert.equal(h.elements.get('atkBar').style.width,'86%');
  h.chooseMode('cup');
- assert.ok(h.elements.get('cupBracket').innerHTML.includes('Argentina'));
- assert.ok(h.elements.get('cupBracket').innerHTML.includes('selected'));
- assert.ok(h.elements.get('cupBracket').innerHTML.includes('SEMIFINAL'));
+ assert.ok(h.elements.get('fixture').innerHTML.includes('Argentina'));
+ assert.ok(h.elements.get('cupPages').innerHTML.includes('wc-you'));
+ assert.ok(h.elements.get('cupProgress').innerHTML.includes('>SF<'));
  h.click('startMatch');assert.equal(h.elements.get('loadingPercent').textContent,'0%');h.flush();
  assert.equal(h.elements.get('loadingPercent').textContent,'100%');assert.equal(h.app.view,'match');
 });
@@ -693,25 +961,28 @@ test('one compact selector directly launches practice, cup and local setup',()=>
  h.chooseMode('menu');h.chooseMode('cup');assert.equal(h.app.view,'trophy');
  h.chooseMode('team');assert.equal(h.app.view,'menu');h.chooseMode('multi');assert.equal(h.app.view,'local');
 });
-test('eight-team bracket has unique finalists from the 32-country roster and actual future opponents on each branch',()=>{
- const h=uiHarness(html);
- for(let n=0;n<NATIONS.length;n++){
-  const qf=h.app.bracketMarkup(n,0,false);
-  const field=h.app.cupFinalists(n);
-  assert.equal(field.length,8);assert.equal(new Set(field).size,8);assert.equal(field[0],n);
-  const actual=[...qf.matchAll(/title="([^"]+)"/g)].map(m=>m[1]);
-  assert.equal(actual.length,8);assert.equal(new Set(actual).size,8);
-  assert.deepEqual(actual,[field[0],field[1],field[2],field[3],field[4],field[5],field[6],field[7]].map(i=>NATIONS[i].name));
-  for(let r=0;r<3;r++)assert.equal(h.app.opponentFor(n,r),field[[1,2,4][r]]);
-  assert.equal((qf.match(/class="bracket-match"/g)||[]).length,7);
+test('knockout tabs show official match numbers and then the teams and scores from each branch',()=>{
+ const h=uiHarness(html);h.chooseMode('cup');
+ for(let i=0;i<5;i++){
+  const bracket=h.app.bracketMarkup(i+3);
+  assert.equal((bracket.match(/data-match=/g)||[]).length,[16,8,4,2,2][i]);
+  assert.ok(bracket.includes('data-match="'+[73,89,97,101,103][i]+'"'));
+  assert.ok(bracket.includes('wc-waiting'));
  }
- h.chooseMode('cup');
- for(let round=0;round<3;round++){
-  assert.equal(h.app.round,round);h.click('startMatch');h.flush();
-  const m=h.app.match;assert.ok(h.elements.get('cupBracket').innerHTML.includes(m.away.code));
-  m.score=[1,0];m.finish();h.app.syncMatch();h.click('continueCup');
+ assert.ok(h.app.bracketMarkup(7).includes('Loser M101'));
+ for(let r=0;r<8;r++){
+  assert.equal(h.app.round,r);
+  const game=h.app.cup.next,opponent=h.app.opponentFor(0);
+  assert.ok(h.elements.get('fixture').innerHTML.includes(NATIONS[opponent].name));
+  playCupGame(h);
+  if(r<3)continue;
+  const bracket=h.app.bracketMarkup(r);
+  assert.ok(bracket.includes('M'+game.number+' · '));
+  assert.ok(bracket.includes(NATIONS[opponent].name));
+  assert.ok(bracket.includes(game.score.join(' – ')));
+  assert.ok(!bracket.includes('wc-waiting'));
  }
- assert.ok(h.elements.get('cupBracket').innerHTML.includes('UZB · CHAMPIONS'));
+ assert.equal(h.app.cup.rounds.flat().length,104);
 });
 test('intro, gameplay and replay presets have different viewpoints with invertible input mapping',()=>{
  const h=uiHarness(html);h.chooseMode('practice');
@@ -772,21 +1043,21 @@ test('selector country and rating colors have WCAG AA normal-text contrast',()=>
  assert.ok(html.includes('#menu .stat{background:#e8f4ee;color:#254d43'));
 });
 test('half-time and full-time badges match teams and penalties occupy a separate score element',()=>{
- const h=uiHarness(html);h.chooseMode('cup');h.click('startMatch');h.flush();
+ const h=uiHarness(html);openKnockouts(h);h.click('startMatch');h.flush();
  const m=h.app.match;m.score=[4,4];m.phase='half';h.app.syncMatch();
  assert.equal(h.elements.get('halfHomeName').textContent,m.home.name);
- assert.equal(h.elements.get('halfAwayFlag').textContent,m.away.flag);
+ checkFlag(h.elements.get('halfAwayFlag'),m.away);
  assert.equal(h.elements.get('halfGoals').textContent,'4 – 4');
  m.penalties={done:true,score:[2,3]};m.phase='full';h.app.syncMatch();
  assert.equal(h.elements.get('resultGoals').textContent,'4 – 4');
  assert.equal(h.elements.get('resultPenalties').textContent,'PENALTIES  2 – 3');
  assert.ok(!h.elements.get('resultPenalties').classList.contains('hidden'));
  assert.ok(h.elements.get('resultScore').textContent.includes('(pens 2 - 3)'));
- assert.ok(h.elements.get('resultMsg').textContent.includes(m.away.name+' wins'));
- h.click('continueCup');h.click('startMatch');h.flush();h.app.match.score=[1,0];h.app.match.finish();h.app.syncMatch();
+ assert.ok(h.elements.get('resultMsg').textContent.includes(m.away.name+' advances'));
+ h.click('continueCup');h.click('startMatch');h.click('startMatch');h.flush();h.app.match.score=[1,0];h.app.match.finish();h.app.syncMatch();
  assert.equal(h.elements.get('resultPenalties').textContent,'');
  assert.ok(h.elements.get('resultPenalties').classList.contains('hidden'));
- assert.equal(h.elements.get('resultHomeFlag').textContent,h.app.match.home.flag);
+ checkFlag(h.elements.get('resultHomeFlag'),h.app.match.home);
  assert.equal(h.elements.get('resultGoals').textContent,'1 – 0');
 });
 test('routine pass and shot messages use subtle feedback and other notices reset that style',()=>{
@@ -800,9 +1071,9 @@ test('routine pass and shot messages use subtle feedback and other notices reset
 });
 test('bracket includes an original cup graphic and result layouts keep penalty tallies unbroken',()=>{
  const h=uiHarness(html);h.chooseMode('cup');
- const bracket=h.elements.get('cupBracket').innerHTML;
+ const bracket=h.elements.get('cupEmblem').innerHTML;
  assert.ok(bracket.includes('class="gold-cup"'));
- assert.ok(bracket.includes('aria-label="International Cup trophy"'));
+ assert.ok(bracket.includes('aria-label="World Cup trophy"'));
  assert.ok(!bracket.includes('aria-hidden="true">★'));
  assert.ok(/\.penalty-tally\{[^}]*white-space:nowrap/.test(html));
  assert.ok(/#skipReplay\{[^}]*right:[^}]*bottom:/.test(html));
@@ -835,17 +1106,19 @@ test('camera anticipates the ball carrier run without changing projection invers
  p.speed=140;p.angle=Math.PI;c.update(shot,0,false,true);assert.ok(c.x<still-15);
  const at=c.project(p.x,p.y),world=c.unproject(at.x,at.y);assert.ok(distance(world,p)<.00001);
 });
-test('compact selector and bracket progression retain team selection and local-mode access',()=>{
+test('compact selector and tournament progression retain team selection and local-mode access',()=>{
  const h=uiHarness(html);
  assert.ok(!html.includes('<svg class="team-art"'));
  h.click('next');h.chooseMode('cup');
- const qf=h.elements.get('cupBracket').innerHTML;
- assert.ok(qf.includes('bracket-flag'));assert.ok(qf.includes('bracket-country'));
- assert.ok(qf.includes('class="current">1 · Quarterfinal'));
- h.click('startMatch');h.flush();h.app.match.score=[1,0];h.app.match.finish();h.app.syncMatch();h.click('continueCup');
- const sf=h.elements.get('cupBracket').innerHTML;
- assert.ok(sf.includes('class="complete">1 · Quarterfinal'));assert.ok(sf.includes('class="current">2 · Semifinal'));
+ assert.match(h.elements.get('roundName').textContent,/Match 1 of 3/);
+ assert.ok(h.elements.get('fixture').innerHTML.includes('#flag-ARG'));
+ assert.ok(h.elements.get('cupProgress').innerHTML.includes('class="here">Group'));
+ playCupGame(h);assert.match(h.elements.get('roundName').textContent,/Match 2 of 3/);
+ playCupGame(h);playCupGame(h);
+ assert.ok(h.elements.get('cupProgress').innerHTML.includes('class="past">Group'));
+ assert.ok(h.elements.get('cupProgress').innerHTML.includes('class="here">32'));
  h.chooseMode('menu');h.chooseMode('multi');assert.equal(h.app.view,'local');
+ assert.equal(h.elements.get('localHome').textContent,'Argentina');
 });
 
 test('restart announcements describe the stationary restart, then clear at contact, menu and result transitions',()=>{
@@ -893,21 +1166,23 @@ test('composed interval art and sculptural trophy retain accessible team and sco
  m.score=[2,1];m.finish();h.app.syncMatch();assert.ok(h.elements.get('resultScore').textContent.includes('2 - 1'));
  assert.equal((html.match(/class="interval-art"/g)||[]).length,2);
  h.chooseMode('menu');h.chooseMode('cup');
- const cup=h.elements.get('cupBracket').innerHTML;
- assert.ok(cup.includes('International Cup trophy'));assert.ok(cup.includes('cx="90" cy="55" r="40"'));
+ const cup=h.elements.get('cupEmblem').innerHTML;
+ assert.ok(cup.includes('World Cup trophy'));assert.ok(cup.includes('cx="90" cy="55" r="40"'));
 });
 
-test('country columns list the actual eight finalists once and identify the selected team',()=>{
+test('each group page has a complete table, six fixtures and one next fixture for the player',()=>{
  const h=uiHarness(html);h.click('next');h.chooseMode('cup');
- const roster=h.elements.get('cupEntrants').innerHTML;
- assert.equal((roster.match(/class="country-row/g)||[]).length,8);
- assert.equal((roster.match(/class="country-row chosen"/g)||[]).length,1);
- for(const index of h.app.cupFinalists(1)){
-  assert.equal((roster.match(new RegExp('<b>'+NATIONS[index].name+'</b>','g'))||[]).length,1);
+ for(const group of h.app.cup.groups){
+  h.app.displayCupPage('all',group.letter);
+  const content=h.elements.get('cupPages').innerHTML;
+  assert.equal((content.match(/data-country=/g)||[]).length,4);
+  assert.equal((content.match(/class="wc-row/g)||[]).length,6);
+  assert.equal((content.match(/wc-next/g)||[]).length,Number(group===h.app.cup.group));
+  for(const i of group.teams)assert.equal(content.split('<b>'+NATIONS[i].name+'</b>').length,5);
  }
- assert.ok(roster.includes('86 / 84 / 82'));
- h.click('startMatch');h.flush();h.app.match.score=[1,0];h.app.match.finish();h.app.syncMatch();h.click('continueCup');
- assert.equal(h.app.round,1);assert.ok(h.elements.get('cupEntrants').innerHTML.includes('<b>Argentina</b>'));
+ playCupGame(h);assert.equal(h.app.round,1);
+ assert.ok(h.elements.get('cupPages').innerHTML.includes('<b>Argentina</b>'));
+ assert.ok(h.elements.get('cupPages').innerHTML.includes(h.app.cup.played[0].score.join(' – ')));
 });
 test('oblique replay visibly separates the two goalposts in depth while preserving projection inversion',()=>{
  const h=localHarness(),c=h.app.camera;
@@ -958,19 +1233,19 @@ test('kick and goalkeeper poses change mesh geometry without changing the match 
 });
 test('country grid supports direct choice with pressed state and correct cup opponent status',()=>{
  const h=uiHarness(html),grid=h.elements.get('nationGrid');
- assert.equal((grid.innerHTML.match(/data-nation=/g)||[]).length,32);
+ assert.equal((grid.innerHTML.match(/data-nation=/g)||[]).length,NATIONS.length);
  grid.handlers.click({target:{closest:()=>({dataset:{nation:'3'}})}});
  assert.equal(h.elements.get('teamName').textContent,'Japan');
  assert.ok(grid.innerHTML.includes('data-nation="3" aria-label="Choose Japan" aria-pressed="true"'));
  grid.handlers.click({target:{closest:()=>({dataset:{nation:'999'}})}});
  assert.equal(h.elements.get('teamName').textContent,'Japan');
  h.chooseMode('cup');
- assert.equal((h.elements.get('cupEntrants').innerHTML.match(/<em>YOU<\/em>/g)||[]).length,1);
- assert.equal((h.elements.get('cupEntrants').innerHTML.match(/<em>NEXT<\/em>/g)||[]).length,1);
+ assert.equal((h.elements.get('cupPages').innerHTML.match(/wc-you/g)||[]).length,1);
+ assert.equal((h.elements.get('cupPages').innerHTML.match(/wc-next/g)||[]).length,1);
  h.click('startMatch');h.flush();assert.equal(h.app.match.home.name,'Japan');
 });
 
-test('portrait action remains legible in CSS pixels and desktop returns to the tighter action view',()=>{
+test('portrait action remains legible in CSS pixels and desktop returns to the wide action view',()=>{
  const h=uiHarness(html);h.chooseMode('practice');h.flush();
  const c=h.app.camera,m=h.app.match,canvas=h.elements.get('game');
  for(const rect of [{width:500,height:745},{width:390,height:844},{width:320,height:568}]){
@@ -980,7 +1255,7 @@ test('portrait action remains legible in CSS pixels and desktop returns to the t
   const body=h.app.playerMesh(m.players[9],h.app.playerPose(m.players[9],m.ball));
   const height=Math.max(...body.flatMap(f=>f.points.map(p=>p[2])));
   const foot=c.project(550,318),head=c.project(550,318,height);
-  assert.ok((foot.y-head.y)*rect.width/1100 >=36,'central player should be at least 36 CSS pixels tall');
+  assert.ok((foot.y-head.y)*rect.width/1100 >=30,'central player should remain at least 30 CSS pixels tall in the wider view');
   const ball=c.project(m.ball.x,m.ball.y,m.ball.z*.65+1.5);
   const sphere=h.draws.find(d=>d.method==='arc'&&Math.abs(d.args[0]-ball.x)<.001&&Math.abs(d.args[1]-ball.y)<.001);
   assert.ok(sphere,'ball is rendered at its projected position');
@@ -990,15 +1265,21 @@ test('portrait action remains legible in CSS pixels and desktop returns to the t
  }
  canvas.getBoundingClientRect=()=>({left:0,top:0,width:1440,height:810});
  c.ready=false;h.app.render(1/60);
- assert.equal(c.portrait,false);assert.ok(c.zoom>4&&c.zoom<4.3);
+ assert.equal(c.portrait,false);assert.ok(c.zoom>2.5&&c.zoom<2.9);
 });
 
-test('32 unique countries have complete ratings and directly selectable, scroll-preserving controls',()=>{
- assert.equal(NATIONS.length,32);
- for(const key of ['name','code','flag'])assert.equal(new Set(NATIONS.map(n=>n[key])).size,32);
+test('all 53 unique countries have complete ratings and directly selectable, scroll-preserving controls',()=>{
+ assert.equal(NATIONS.length,53);
+ for(const key of ['name','code','rank'])assert.equal(new Set(NATIONS.map(n=>n[key])).size,NATIONS.length);
+ const symbols=[...html.matchAll(/<symbol id="flag-([A-Z]{3})" viewBox="0 0 640 480">([\s\S]*?)<\/symbol>/g)];
+ assert.equal(symbols.length,NATIONS.length);
+ assert.ok(symbols.every(m=>m[2].length>20));
+ assert.deepEqual(symbols.map(m=>m[1]).sort(),NATIONS.map(n=>n.code).sort());
+ assert.doesNotMatch(html,/[\u{1f1e6}-\u{1f1ff}]/u);
+ assert.equal(readFileSync(new URL('../soccer-skills/index.html',import.meta.url),'utf8'),html);
  const h=uiHarness(html),grid=h.elements.get('nationGrid');
- for(let i=0;i<32;i++){
-  const n=NATIONS[i];assert.ok(n.name&&n.flag&&/^[A-Z]{3}$/.test(n.code));
+ for(let i=0;i<NATIONS.length;i++){
+  const n=NATIONS[i];assert.ok(n.name&&/^[A-Z]{3}$/.test(n.code));
   for(const key of ['attack','midfield','defence'])assert.ok(Number.isInteger(n[key])&&n[key]>=0&&n[key]<=100);
   grid.scrollTop=120+i;
   grid.handlers.click({target:{closest:()=>({dataset:{nation:String(i)}})}});
@@ -1008,63 +1289,59 @@ test('32 unique countries have complete ratings and directly selectable, scroll-
   assert.ok(grid.innerHTML.includes('<b>'+n.name+'</b>'));
   assert.ok(grid.innerHTML.includes(n.attack+' / '+n.midfield+' / '+n.defence));
   assert.equal(h.elements.get('teamName').textContent,n.name);
-  assert.equal(h.elements.get('teamFlag').textContent,n.flag);
+  checkFlag(h.elements.get('teamFlag'),n);
   assert.equal(h.elements.get('atk').textContent,n.attack);
   assert.equal(h.elements.get('mid').textContent,n.midfield);
   assert.equal(h.elements.get('def').textContent,n.defence);
  }
  h.click('next');assert.equal(h.elements.get('teamName').textContent,NATIONS[0].name);
- h.click('prev');assert.equal(h.elements.get('teamName').textContent,NATIONS[31].name);
+ h.click('prev');assert.equal(h.elements.get('teamName').textContent,NATIONS.at(-1).name);
 });
 
-test('every country completes a stable QF to semifinal to final path with no duplicate finalists',()=>{
- const allOpponents=new Set();
- for(let home=0;home<32;home++){
+test('every nation can play through the complete draw and restarting a match keeps its opponent',()=>{
+ for(let home=0;home<NATIONS.length;home++){
   const h=uiHarness(html),grid=h.elements.get('nationGrid');
   grid.handlers.click({target:{closest:()=>({dataset:{nation:String(home)}})}});
   h.chooseMode('cup');
-  const originalRoster=h.elements.get('cupEntrants').innerHTML;
-  const field=h.app.cupFinalists(home),faced=[];
-  field.slice(1).forEach(i=>allOpponents.add(i));
-  for(let r=0;r<3;r++){
+  const run=h.app.cup,field=run.groups.flatMap(g=>g.teams),faced=[];
+  assert.equal(new Set(field).size,48);assert.ok(field.includes(home));
+  assert.equal(field.filter(i=>!NATIONS[i].pot).length,Number(!NATIONS[home].pot));
+  for(let r=0;r<8;r++){
    assert.equal(h.app.round,r);
-   const bracket=h.elements.get('cupBracket').innerHTML,opponent=h.app.opponentFor(home,r);
-   const roster=h.elements.get('cupEntrants').innerHTML;
-   assert.equal((roster.match(/class="country-row/g)||[]).length,8);
-   for(const i of field)assert.ok(roster.includes('<b>'+NATIONS[i].name+'</b>'));
-   assert.equal((roster.match(/<em>NEXT<\/em>/g)||[]).length,1);
-   assert.ok(bracket.includes('title="'+NATIONS[opponent].name+'"'));
+   const opponent=h.app.opponentFor(home);
+   assert.equal(opponent,run.opponent);
+   assert.ok(h.elements.get('fixture').innerHTML.includes(NATIONS[opponent].name));
    h.click('startMatch');assert.equal(h.elements.get('loadingTitle').textContent,NATIONS[home].name);h.flush();
    assert.equal(h.app.match.home.code,NATIONS[home].code);
    assert.equal(h.app.match.away.code,NATIONS[opponent].code);faced.push(opponent);
    assert.equal(h.elements.get('awayName').textContent,NATIONS[opponent].name);
    h.click('menuBtn');h.click('restartMatch');h.flush();
    assert.equal(h.app.match.away.code,NATIONS[opponent].code);
+   assert.equal(h.app.match.cupFixture,run.next);
    h.app.match.score=[2,1];h.app.match.finish();h.app.syncMatch();
    assert.equal(h.elements.get('resultHomeName').textContent,NATIONS[home].name);
    assert.equal(h.elements.get('resultAwayName').textContent,NATIONS[opponent].name);
    h.click('continueCup');
   }
-  assert.equal(new Set(faced).size,3);assert.ok(!faced.includes(home));assert.ok(h.app.champion);
-  h.click('startMatch');h.flush();assert.equal(h.app.round,0);assert.equal(h.app.champion,false);
-  h.app.match.score=[0,1];h.app.match.finish();h.app.syncMatch();h.click('continueCup');
-  assert.equal(h.app.round,0);assert.equal(h.app.champion,false);
-  assert.equal(h.elements.get('cupEntrants').innerHTML,originalRoster);
+  assert.equal(new Set(faced.slice(0,3)).size,3);assert.ok(!faced.includes(home));assert.ok(h.app.champion);
+  assert.equal(run.played.length,8);assert.equal(run.champion,home);assert.equal(run.played.at(-1).number,104);
+  h.click('startMatch');assert.equal(h.app.round,0);assert.equal(h.app.champion,false);
+  assert.notEqual(run,h.app.cup);assert.equal(h.app.cup.played.length,0);
+  playCupGame(h,[0,1]);assert.equal(h.app.round,1);assert.ok(!h.app.champion);
  }
- assert.equal(allOpponents.size,32,'all selectable countries can participate in generated fields');
 });
 
 test('every country propagates through either local player dropdown, loading, HUD, halftime, results and rematch',()=>{
- for(const side of ['Home','Away'])for(let n=0;n<32;n++){
+ for(const side of ['Home','Away'])for(let n=0;n<NATIONS.length;n++){
   const h=uiHarness(html);h.chooseMode('multi');
-  // Move the other player away first so any of the 32 countries can be selected.
+  // Move the other player away first so any of the countries can be selected.
   const other=side==='Home'?'Away':'Home',otherSelect=h.elements.get('local'+other+'Select');
-  const otherIndex=(n+1)%32;
+  const otherIndex=(n+1)%NATIONS.length;
   // Use the arrows if the requested other country is currently held by this player.
   if(Number(h.elements.get('local'+side+'Select').value)===otherIndex)h.click('local'+side+'Next');
   otherSelect.handlers.change({target:{value:String(otherIndex)}});
   const select=h.elements.get('local'+side+'Select');
-  assert.equal((select.innerHTML.match(/<option /g)||[]).length,32);
+  assert.equal((select.innerHTML.match(/<option /g)||[]).length,NATIONS.length);
   select.handlers.change({target:{value:String(n)}});
   assert.equal(select.value,String(n));
   assert.ok(h.elements.get('local'+side).textContent.includes(NATIONS[n].name));
@@ -1075,8 +1352,8 @@ test('every country propagates through either local player dropdown, loading, HU
   assert.ok(h.elements.get('loadText').textContent.includes(NATIONS[expectedHome].name+' vs '+NATIONS[expectedAway].name));h.flush();
   assert.equal(h.elements.get('homeName').textContent,NATIONS[expectedHome].name);
   assert.equal(h.elements.get('awayName').textContent,NATIONS[expectedAway].name);
-  assert.equal(h.elements.get('homeFlag').textContent,NATIONS[expectedHome].flag);
-  assert.equal(h.elements.get('awayFlag').textContent,NATIONS[expectedAway].flag);
+  checkFlag(h.elements.get('homeFlag'),NATIONS[expectedHome]);
+  checkFlag(h.elements.get('awayFlag'),NATIONS[expectedAway]);
   h.app.match.phase='half';h.app.syncMatch();
   assert.equal(h.elements.get('halfHomeName').textContent,NATIONS[expectedHome].name);
   assert.equal(h.elements.get('halfAwayName').textContent,NATIONS[expectedAway].name);
@@ -1092,7 +1369,7 @@ test('every country propagates through either local player dropdown, loading, HU
 test('local country inputs reject duplicate or invalid teams and roster selection survives returning to solo',()=>{
  const h=uiHarness(html);h.chooseMode('multi');
  const home=h.elements.get('localHomeSelect'),away=h.elements.get('localAwaySelect');
- for(const value of [away.value,'','-1','32','NaN','1.5']){
+ for(const value of [away.value,'','-1',String(NATIONS.length),'NaN','1.5']){
   home.handlers.change({target:{value}});assert.equal(home.value,'0');assert.equal(away.value,'2');
  }
  away.handlers.change({target:{value:'31'}});
@@ -1103,8 +1380,8 @@ test('local country inputs reject duplicate or invalid teams and roster selectio
  assert.equal(h.app.match.home.name,NATIONS[30].name);assert.ok(h.app.match.away.code!==h.app.match.home.code);
 });
 
-test('all 32 practice selections remain untimed and return to the same selected country',()=>{
- for(let i=0;i<32;i++){
+test('all practice selections remain untimed and return to the same selected country',()=>{
+ for(let i=0;i<NATIONS.length;i++){
   const h=uiHarness(html);
   h.elements.get('nationGrid').handlers.click({target:{closest:()=>({dataset:{nation:String(i)}})}});
   h.chooseMode('practice');h.flush();const m=h.app.match;
@@ -1121,7 +1398,7 @@ test('carousel is the default, chooser toggles accessibly and selection restores
  const h=uiHarness(html),toggle=h.elements.get('chooseCountry'),chooser=h.elements.get('countryChooser');
  assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.ok(chooser.classList.contains('hidden'));
  h.click('next');assert.equal(h.elements.get('teamName').textContent,NATIONS[1].name);
- assert.equal(h.elements.get('selectionPosition').textContent,'02 / 32');
+ assert.equal(h.elements.get('selectionPosition').textContent,'02 / '+NATIONS.length);
  assert.equal(toggle.getAttribute('aria-expanded'),'false');
  h.click('chooseCountry');assert.equal(toggle.getAttribute('aria-expanded'),'true');assert.ok(!chooser.classList.contains('hidden'));
  h.elements.get('nationGrid').handlers.click({target:{closest:()=>({dataset:{nation:'31'}})}});
@@ -1133,25 +1410,22 @@ test('carousel is the default, chooser toggles accessibly and selection restores
  h.chooseMode('menu');assert.equal(h.elements.get('teamName').textContent,NATIONS[31].name);
 });
 
-test('dense cup overview lists 32 countries, marks only its eight finalists and updates with selection',()=>{
+test('all-groups overview lists the 48 drawn nations once, highlights the player and supports guest entries',()=>{
  const h=uiHarness(html);
- for(let i=0;i<32;i++){
+ for(let i=0;i<NATIONS.length;i++){
   h.chooseMode('menu');
   h.elements.get('nationGrid').handlers.click({target:{closest:()=>({dataset:{nation:String(i)}})}});
-  h.chooseMode('cup');
-  const roster=h.elements.get('worldRoster').innerHTML,field=h.app.cupFinalists(i);
-  assert.equal((roster.match(/class="world-country/g)||[]).length,32);
-  assert.equal((roster.match(/class="world-country finalist/g)||[]).length,8);
-  assert.equal((roster.match(/class="world-country finalist chosen"/g)||[]).length,1);
-  for(let n=0;n<32;n++){
-   const row=roster.match(new RegExp('<div class="([^"]+)" data-country="'+n+'">([\\s\\S]*?)</div>'));
-   assert.ok(row);assert.equal(row[1].includes('finalist'),field.includes(n));assert.ok(row[2].includes(NATIONS[n].name));
-  }
+  h.chooseMode('cup');h.app.displayCupPage('all',null);
+  const content=h.elements.get('cupPages').innerHTML,field=h.app.cup.groups.flatMap(g=>g.teams);
+  assert.equal((content.match(/data-group=/g)||[]).length,12);
+  assert.equal((content.match(/wc-you/g)||[]).length,1);
+  assert.ok(content.includes('wc-you" data-country="'+i+'"'));
+  assert.deepEqual([...content.matchAll(/data-country="(\d+)"/g)].map(m=>Number(m[1])),field);
+  assert.equal(h.elements.get('cupDrawNote').textContent.includes('guest'),!NATIONS[i].pot);
  }
- assert.ok(html.includes('Play starts at the quarterfinal; no group stage or round of 16 is played.'));
 });
 
-test('tighter gameplay camera tracks moving ground and aerial balls inside desktop and portrait frames',()=>{
+test('wide gameplay camera tracks moving ground and aerial balls inside desktop and portrait frames',()=>{
  const h=uiHarness(html);h.chooseMode('practice');h.flush();
  const canvas=h.elements.get('game'),c=h.app.camera,m=h.app.match;
  for(const rect of [{width:1440,height:810},{width:844,height:390},{width:500,height:745},{width:390,height:844}]){
@@ -1185,26 +1459,47 @@ test('landscape framing matches the circle-width target with smaller field-relat
   canvas.getBoundingClientRect=()=>({left:0,top:0,...rect});
   m.players[9].x=550;m.players[9].y=318;m.giveBall(m.players[9]);c.ready=false;h.app.render(1/60);
   const a=c.project(484,318),b=c.project(616,318),fraction=Math.abs(b.x-a.x)/c.width;
-  assert.ok(fraction>.42&&fraction<.53,'center circle occupies roughly half the landscape viewport');
+  assert.ok(fraction>.26&&fraction<.35,'center circle occupies roughly a third of the landscape viewport');
   assert.ok(Math.abs(a.y-b.y)>10,'landscape pitch has a diagonal sideline composition');
   const mesh=h.app.playerMesh(m.players[9],h.app.playerPose(m.players[9],m.ball));
   const height=Math.max(...mesh.flatMap(f=>f.points.map(p=>p[2])));
   assert.ok(height/132>.15&&height/132<.19,'body scale is measured against the center-circle diameter');
   const foot=c.project(550,318),head=c.project(550,318,height);
   const cssHeight=(foot.y-head.y)*rect.width/1100;
-  assert.ok(cssHeight>50&&cssHeight<140,'tighter crop preserves a readable viewport-sized humanoid');
+  assert.ok(cssHeight>35&&cssHeight<100,'wide crop preserves a readable viewport-sized humanoid');
  }
 });
 
-test('desktop country columns include a central original trophy without changing the eight-team draw',()=>{
- const h=uiHarness(html);h.chooseMode('cup');
- const roster=h.elements.get('worldRoster').innerHTML;
- assert.equal((roster.match(/class="roster-column"/g)||[]).length,4);
- assert.equal((roster.match(/class="world-country/g)||[]).length,32);
- assert.ok(roster.includes('class="roster-cup"'));
- assert.ok(roster.includes('id="overviewGold"'));assert.ok(!roster.includes('id="cupGold"'));
- assert.ok(h.elements.get('cupBracket').innerHTML.includes('id="cupGold"'));
- assert.equal((h.elements.get('cupEntrants').innerHTML.match(/class="country-row/g)||[]).length,8);
+test('standings tab tracks the best eight thirds with a live cutoff and provisional standings',()=>{
+ const h=uiHarness(html);h.chooseMode('cup');const panel=h.elements.get('cupPages');
+ h.app.displayCupPage('thirds');assert.ok(panel.innerHTML.includes('after the first matchday'));
+ for(let i=0;i<3;i++){
+  playCupGame(h);h.app.displayCupPage('thirds');
+  assert.equal((panel.innerHTML.match(/data-country=/g)||[]).length,12);
+  assert.equal((panel.innerHTML.match(/class="auto/g)||[]).length,8);
+  assert.equal((panel.innerHTML.match(/wc-cut/g)||[]).length,1);
+  assert.ok(panel.innerHTML.includes(i<2?'Provisional':'Top eight qualify'));
+  const rows=[...panel.innerHTML.matchAll(/data-country="(\d+)"/g)].map(m=>Number(m[1]));
+  assert.deepEqual(rows,h.app.cup.thirds.map(r=>r.team));
+ }
+});
+
+test('settled tables identify all 32 qualifiers and expose every tiebreak value without hovering',()=>{
+ const h=uiHarness(html);h.chooseMode('cup');const panel=h.elements.get('cupPages');
+ assert.ok(!panel.innerHTML.includes('wc-records'));
+ for(let i=0;i<3;i++)playCupGame(h);
+ const cup=h.app.cup;
+ h.app.displayCupPage('all',null);
+ const qualified=[...panel.innerHTML.matchAll(/class="auto[^"]*" data-country="(\d+)"/g)].map(m=>Number(m[1]));
+ assert.equal(qualified.length,32);
+ assert.deepEqual(qualified.sort((a,b)=>a-b),cup.rounds[3].flatMap(m=>m.teams).sort((a,b)=>a-b));
+ for(const [i,r] of cup.thirds.entries()){
+  h.app.displayCupPage('all',r.group);
+  assert.ok(panel.innerHTML.includes((i<8?'qualified':'went out')+' · '+(i+1)+' of 12 third-place teams'));
+  assert.ok(panel.innerHTML.includes('wc-records'));
+  assert.ok(panel.innerHTML.includes([r.w,r.d,r.l].join('–')+'</td><td>'+r.gf+' / '+r.ga+'</td><td>'+r.conduct+'</td><td>'+NATIONS[r.team].rank));
+ }
+ h.app.displayCupPage('thirds');assert.ok(panel.innerHTML.includes('wc-records'));
 });
 
 function pacedMatch(){
@@ -1305,7 +1600,7 @@ test('the first shot starts from a settled camera and does not zoom during conta
   h.chooseMode('practice');h.app.render(.1);assert.equal(h.app.camera.preset,'intro');
   h.flush();const m=h.app.match,c=h.app.camera;
   assert.equal(c.preset,'gameplay');
-  assert.ok(c.zoom>3.5);assert.ok(Math.abs(c.yaw-(c.portrait?0:-.12))<.00001);
+  assert.ok(c.zoom>2.5&&c.zoom<=4);assert.ok(Math.abs(c.yaw-(c.portrait?0:-.12))<.00001);
   const zoom=c.zoom;h.window.handlers.keydown({key:' ',target:{tagName:'CANVAS'},preventDefault(){},repeat:false});
   let maxCameraTravel=0;
   for(let frame=0;frame<30;frame++){
@@ -2027,7 +2322,7 @@ test('a short goal-directed mouse or touch drag becomes a shot, shows power and 
   h.window.devicePixelRatio=2;h.chooseMode('practice');h.flush();
   const f=placeShot(h.app.match,180,0,0,period);h.app.camera.ready=false;h.app.render(0);
   const from=h.app.camera.project(f.p.x,f.p.y),net=h.app.camera.project(f.goal+f.d*20,363);
-  const n=Math.hypot(net.x-from.x,net.y-from.y),length=150*1100/rect.width;
+  const n=Math.hypot(net.x-from.x,net.y-from.y),length=Math.min(150*1100/rect.width,n*.46);
   const end={x:from.x+(net.x-from.x)/n*length,y:from.y+(net.y-from.y)/n*length};
   const type=rect.width===500?'touch':'mouse';
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y,11,type));c.handlers.pointermove(pointerEvent(h,end.x,end.y,11,type));
@@ -2300,7 +2595,7 @@ test('pointer preview, pending kick and contact agree for a goal, save, wide mis
   if(outcome==='pass'){receiver.x=f.p.x+f.d*60;receiver.y=f.p.y-30;}
   h.app.render(0);h.app.camera.update(f.m.snapshot(),0,false,true);const cam=h.app.camera;
   const from=cam.project(f.p.x,f.p.y),dest=outcome==='pass'?cam.project(receiver.x,receiver.y):cam.project(f.goal,outcome==='goal'?363:outcome==='miss'?408:318);
-  const n=Math.hypot(dest.x-from.x,dest.y-from.y),length=outcome==='pass'?n:Math.min(cam.width,cam.height)*.32;
+  const n=Math.hypot(dest.x-from.x,dest.y-from.y),length=outcome==='pass'?n:Math.min(cam.width*.32,cam.height*.32,n*.52);
   const end={x:from.x+(dest.x-from.x)/n*length,y:from.y+(dest.y-from.y)/n*length};
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y));c.handlers.pointermove(pointerEvent(h,end.x,end.y));
   const preview=h.app.pointerAim(h.app.drag);assert.equal(preview.shot,outcome!=='pass');
@@ -2577,7 +2872,7 @@ test('player shot forecast clears the selection arrow and paints after players i
   const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,...rect});
   h.chooseMode('practice');h.flush();const f=placeShot(h.app.match,180,0,0,period),cam=h.app.camera;
   cam.ready=false;h.app.render(0);
-  const from=cam.project(f.p.x,f.p.y),goal=cam.project(f.goal,318+aim),n=Math.hypot(goal.x-from.x,goal.y-from.y),length=Math.min(cam.width,cam.height)*.32;
+  const from=cam.project(f.p.x,f.p.y),goal=cam.project(f.goal,318+aim),n=Math.hypot(goal.x-from.x,goal.y-from.y),length=Math.min(cam.width*.32,cam.height*.32,n*.52);
   const end={x:from.x+(goal.x-from.x)/n*length,y:from.y+(goal.y-from.y)/n*length};
   c.handlers.pointerdown(pointerEvent(h,from.x,from.y));c.handlers.pointermove(pointerEvent(h,end.x,end.y));
   const before=h.app.shotForecast(),state=JSON.stringify(f.m.snapshot());
@@ -2824,7 +3119,7 @@ test('aim captions avoid the keeper, ball and each other while camera and keeper
     const bg=h.draws[i-1];assert.equal(bg.method,'fillRect');const [x,y,w,height]=bg.args;
     const rect={left:x,right:x+w,top:y,bottom:y+height};
     assert.equal(overlap(rect,keeper),0,'caption covers keeper');assert.equal(overlap(rect,ballBox),0,'caption covers ball');
-    for(const old of panels)assert.equal(overlap(rect,old),0,'captions overlap');
+    for(const old of panels)assert.ok(overlap(rect,old)<1e-7,'captions overlap');
     assert.ok(rect.left>=0&&rect.right<=cam.width&&rect.top>=0&&rect.bottom<=cam.height);panels.push(rect);
    }
    assert.ok(panels.length>=2,'power and forecast remain visible');h.draws.length=0;
@@ -3000,7 +3295,7 @@ test('a physical away shootout win clinches early and cannot be converted into a
 function shootoutUI(portrait=false,period=2){
  const h=uiHarness(html),c=h.elements.get('game');
  if(portrait)c.getBoundingClientRect=()=>({left:0,top:0,width:500,height:757});
- h.chooseMode('cup');h.click('startMatch');h.flush();const m=h.app.match;m.period=period;m.random=()=>.5;m.finish();h.app.syncMatch();h.app.render(0);h.draws.length=0;
+ openKnockouts(h);h.click('startMatch');h.flush();const m=h.app.match;m.period=period;m.random=()=>.5;m.startShootout();h.app.syncMatch();h.app.render(0);h.draws.length=0;
  return h;
 }
 function shootoutEvent(h,q,id=81,type='mouse'){
@@ -3065,12 +3360,14 @@ test('shootout cancellation never kicks and pause freezes aim, contact, flight a
  assert.equal(m.phase,'shootoutResult');pauseCheck();
  for(let i=0;i<60;i++)m.step(1/60);assert.equal(m.phase,'penalties');pauseCheck();
 });
-test('physical shootout wins preserve quarterfinal semifinal final progression and championship',()=>{
- const h=uiHarness(html);h.chooseMode('cup');
- for(let round=0;round<3;round++){
-  h.click('startMatch');h.flush();const m=h.app.match;assert.equal(h.app.round,round);m.finish();
+test('physical shootout wins preserve the full knockout bracket and championship',()=>{
+ const h=uiHarness(html);openKnockouts(h);
+ for(let round=3;round<8;round++){
+  h.click('startMatch');h.flush();const m=h.app.match;assert.equal(h.app.round,round);
+  m.period=4;m.endPeriod();
   while(!m.penalties.done){playShootoutKick(m,m.penalties.turn===0?'goal':'save');h.app.syncMatch();h.click('nextPenalty');}
-  assert.equal(h.app.view,'full');assert.ok(h.elements.get('resultMsg').textContent.includes('Congratulations'));
+  assert.equal(h.app.view,'full');assert.equal(cupWinner(h.app.cup.played.at(-1)),0);
+  assert.match(h.elements.get('resultMsg').textContent,/Through|in the final|World champions/);
   h.click('continueCup');
  }
  assert.ok(h.app.champion);assert.equal(h.app.view,'trophy');
@@ -3090,7 +3387,8 @@ test('shootout fifth reply can decide a regulation sequence and the loss returns
   h.click('nextPenalty');
  }
  assert.equal(m.phase,'full');assert.deepEqual(m.penalties.score,[4,5]);assert.equal(m.winner(),1);
- h.click('continueCup');assert.equal(h.app.view,'trophy');assert.equal(h.app.round,0);assert.ok(!h.app.champion);
+ h.click('continueCup');assert.equal(h.app.view,'trophy');assert.ok(h.app.cup.finished);assert.ok(!h.app.champion);
+ assert.equal(h.app.cup.placing,'Eliminated · Round of 32');
 });
 test('shootout idle and drag strength retain intentional release with different physical ball speeds',()=>{
  const speeds=[];
@@ -3490,8 +3788,8 @@ test('completed shootouts replace next-kick instructions with won or lost status
   [...Array(10).fill('goal'),'save','goal']
  ];
  for(const mode of ['shootout','cup'])for(const outcomes of sequences){
-  const h=uiHarness(html);h.chooseMode(mode);if(mode==='cup')h.click('startMatch');h.flush();
-  const m=h.app.match;if(mode==='cup'){m.finish();h.app.syncMatch();}
+  const h=uiHarness(html);if(mode==='cup'){openKnockouts(h);h.click('startMatch');}else h.chooseMode(mode);h.flush();
+  const m=h.app.match;if(mode==='cup'){m.period=4;m.endPeriod();h.app.syncMatch();}
   for(const outcome of outcomes){
    playShootoutKick(m,outcome);h.app.syncMatch();
    if(!m.penalties.done){assert.ok(!/Shootout (won|lost)/.test(h.elements.get('penaltyPrompt').textContent));h.click('nextPenalty');}
@@ -3507,7 +3805,7 @@ test('completed shootouts replace next-kick instructions with won or lost status
   assert.ok(!/kick-off|WASD|single-player cup|move your goalkeeper/i.test(desc));
   h.click('nextPenalty');assert.equal(h.app.view,'full');
   assert.ok(h.elements.get('game').getAttribute('aria-label').includes('shootout result'));
-  assert.ok(h.elements.get('gameControls').textContent.includes(mode==='shootout'?'Play Again':won?'Continue':'Back to Cup'));
+  assert.ok(h.elements.get('gameControls').textContent.includes(mode==='shootout'?'Play Again':won?'continue to round of 16':'view results'));
   assert.ok(!/kick-off|WASD|move your goalkeeper/i.test(h.elements.get('gameControls').textContent));
   assert.ok(h.elements.get('gameControls').textContent.includes(m.home.name));
   assert.ok(h.elements.get('gameControls').textContent.includes(m.away.name));
@@ -3686,7 +3984,7 @@ test('visible restart cue names every human-owned restart and the correct local 
    assert.ok(!/drag|release|Space/.test(cue.textContent));
   }else{
    assert.ok(cue.textContent.includes('release'));
-   assert.ok(cue.textContent.includes(type==='Penalty Kick'?'Space shoot':type==='Throw-in'?'E throw':'E pass / Space'));
+   assert.ok(cue.textContent.includes(type==='Kick-off'?'Slide up for a lob':type==='Penalty Kick'?'Space shoot':type==='Throw-in'?'E throw':'E pass / Space'));
   }
   if(type==='Throw-in')assert.ok(!/shoot|Space|G |L /.test(cue.textContent));
   if(type==='Indirect Free Kick')assert.ok(cue.textContent.includes('Another touch needed'));
@@ -3886,7 +4184,7 @@ test('shootout aim feedback avoids the measured progress panel at narrow portrai
      const body={left:foot.x-half,right:foot.x+half,top:head.y-5*unit,bottom:foot.y+5*unit};
      assert.equal(overlap(rect,body),0,'aim feedback covers taker/keeper');
     }
-    for(const old of rectangles)assert.equal(overlap(rect,old),0,'aim captions overlap');
+    for(const old of rectangles)assert.ok(overlap(rect,old)<1e-7,'aim captions overlap');
     assert.ok(rect.left>=0&&rect.right<=1100&&rect.top>=0&&rect.bottom<=1100*height/width+1);
     rectangles.push(rect);
    }
@@ -3959,8 +4257,8 @@ test('long national names and multi-digit scores remain complete in both visual 
      if(prefix==='result'){m.finish();h.app.syncMatch();}
      assert.equal(h.elements.get(prefix+'HomeName').textContent,m.home.name);
      assert.equal(h.elements.get(prefix+'AwayName').textContent,m.away.name);
-     assert.equal(h.elements.get(prefix+'HomeFlag').textContent,m.home.flag);
-     assert.equal(h.elements.get(prefix+'AwayFlag').textContent,m.away.flag);
+     checkFlag(h.elements.get(prefix+'HomeFlag'),m.home);
+     checkFlag(h.elements.get(prefix+'AwayFlag'),m.away);
      assert.equal(h.elements.get(prefix+'Goals').textContent,score.join(' – '));
      const accessible=h.elements.get(prefix==='half'?'halfSummary':'resultScore').textContent;
      assert.ok(accessible.includes(m.home.name));assert.ok(accessible.includes(m.away.name));
@@ -4063,11 +4361,11 @@ test('intentional keyboard navigation and button activation stay available in me
  h.elements.get('chooseCountry').focus();const menuTab=focusKey(h,'Tab','next');assert.ok(!menuTab.prevented);assert.equal(h.document.activeElement,h.elements.get('next'));
 });
 
-function winCupForCelebration(h,scores=[[3,2],[2,0],[2,0]]){
- for(let stage=0;stage<3;stage++){
+function winCupForCelebration(h){
+ for(let stage=0;stage<8;stage++){
   h.click('startMatch');h.flush();const m=h.app.match;
-  assert.equal(h.app.round,stage);m.score=scores[stage].slice();m.finish();h.app.syncMatch();
-  if(stage===2)h.elements.get('cupContent').scrollTop=2400;
+  assert.equal(h.app.round,stage);m.score=[2,0];m.finish();h.app.syncMatch();
+  if(stage===7)h.elements.get('cupContent').scrollTop=2400;
   h.click('continueCup');
  }
 }
@@ -4078,27 +4376,29 @@ test('winning the cup opens on its trophy and actual final summary before the re
   h.chooseMode('cup');assert.ok(h.elements.get('cupCelebration').classList.contains('hidden'));
   assert.ok(!h.elements.get('trophy').classList.contains('cup-won'));
   winCupForCelebration(h);
-  assert.equal(h.app.view,'trophy');assert.ok(h.app.champion);assert.equal(h.app.round,2);
+  assert.equal(h.app.view,'trophy');assert.ok(h.app.champion);assert.equal(h.app.round,8);
   assert.ok(h.elements.get('trophy').classList.contains('cup-won'));
   assert.ok(!h.elements.get('cupCelebration').classList.contains('hidden'));
   assert.equal(h.elements.get('cupContent').scrollTop,0);
   assert.equal(h.document.activeElement,h.elements.get('championTitle'));
-  assert.equal(h.elements.get('championTitle').textContent,NATIONS[index].flag+' '+NATIONS[index].name);
+  assert.ok(h.elements.get('championTitle').innerHTML.includes('#flag-'+country));
+  assert.ok(h.elements.get('championTitle').innerHTML.includes(NATIONS[index].name));
   assert.equal(h.elements.get('championTitle').getAttribute('aria-label'),NATIONS[index].name+' — Cup champions');
-  const final=NATIONS[h.app.opponentFor(index,2)];
-  assert.equal(h.elements.get('championFinal').textContent,'FINAL · '+NATIONS[index].name+' 2 – 0 '+final.name);
+  const final=h.app.cup.played.at(-1);
+  assert.equal(h.elements.get('championFinal').textContent,'FINAL · '+NATIONS[final.teams[0]].name+' '+final.score.join(' – ')+' '+NATIONS[final.teams[1]].name);
   assert.ok(h.elements.get('championPens').classList.contains('hidden'));
   const cup=h.elements.get('championTrophy').innerHTML;
-  assert.ok(cup.includes('International Cup trophy'));assert.ok(cup.includes('id="championGold"'));
+  assert.ok(cup.includes('World Cup trophy'));assert.ok(cup.includes('id="championGold"'));
   assert.ok(!cup.includes('id="cupGold"'));
-  assert.equal((h.elements.get('worldRoster').innerHTML.match(/data-country=/g)||[]).length,32);
-  assert.ok(h.elements.get('cupBracket').innerHTML.includes(country+' · CHAMPIONS'));
-  assert.equal((h.elements.get('cupBracket').innerHTML.match(/class="complete"/g)||[]).length,3);
+  assert.ok(h.elements.get('cupPages').innerHTML.includes('M104 · Final'));
+  assert.equal((h.elements.get('cupProgress').innerHTML.match(/class="past"/g)||[]).length,5);
+  h.app.displayCupPage('all',null);
+  assert.equal((h.elements.get('cupPages').innerHTML.match(/data-country=/g)||[]).length,48);
   assert.equal(h.elements.get('startMatch').textContent,'PLAY ANOTHER CUP');
  }
  const content=html.slice(html.indexOf('id="cupContent"'),html.indexOf('<section class="panel hidden" id="loading"'));
- assert.ok(content.indexOf('id="cupCelebration"')<content.indexOf('class="tournament-overview"'));
- assert.ok(content.indexOf('id="cupCelebration"')<content.indexOf('id="cupBracket"'));
+ assert.ok(content.indexOf('id="cupCelebration"')<content.indexOf('id="cupTabs"'));
+ assert.ok(content.indexOf('id="cupCelebration"')<content.indexOf('id="cupPages"'));
  assert.ok(/id="championTitle" tabindex="-1" aria-describedby="championFinal championPens"/.test(html));
  const css=html.slice(html.indexOf('/* Winner-only first viewport'),html.indexOf('</style>'));
  assert.ok(/#trophy\.cup-won \.cup-celebration\{min-height:100%;display:flex/.test(css));
@@ -4109,20 +4409,21 @@ test('winning the cup opens on its trophy and actual final summary before the re
 test('playing another cup and changing teams clear winner presentation without changing ordinary progression',()=>{
  for(const reset of ['another','team']){
   const h=uiHarness(html);h.chooseMode('cup');
-  const originalRoster=h.elements.get('worldRoster').innerHTML,originalBracket=h.elements.get('cupBracket').innerHTML;
+  const original=h.app.cup;
   winCupForCelebration(h);h.elements.get('cupContent').scrollTop=1900;
-  if(reset==='another'){h.click('startMatch');h.flush();assert.equal(h.app.match.away.name,NATIONS[h.app.opponentFor(0,0)].name);assert.deepEqual(h.app.match.score,[0,0]);}
+  if(reset==='another')h.click('startMatch');
   else{h.chooseMode('team');h.chooseMode('cup');}
   assert.equal(h.app.round,0);assert.ok(!h.app.champion);
   assert.ok(h.elements.get('cupCelebration').classList.contains('hidden'));
   assert.ok(!h.elements.get('trophy').classList.contains('cup-won'));
-  assert.equal(h.elements.get('championTitle').textContent,'');assert.equal(h.elements.get('championFinal').textContent,'');
+  assert.equal(h.elements.get('championTitle').innerHTML,'');assert.equal(h.elements.get('championFinal').textContent,'');
   assert.equal(h.elements.get('championTrophy').innerHTML,'');
-  assert.equal(h.elements.get('trophyTitle').textContent,'International Cup');assert.equal(h.elements.get('startMatch').textContent,'START MATCH');
-  assert.equal(h.elements.get('worldRoster').innerHTML,originalRoster);
-  assert.equal(h.elements.get('cupBracket').innerHTML,originalBracket);
+  assert.equal(h.elements.get('startMatch').textContent,'START MATCH');
+  assert.notEqual(h.app.cup,original);assert.equal(h.app.cup.played.length,0);
+  assert.ok(h.app.cup.rounds.flat().every(g=>g.score===null));
   if(reset==='another'){
    assert.equal(h.elements.get('cupContent').scrollTop,0);
+   h.click('startMatch');h.flush();assert.equal(h.app.match.away.name,NATIONS[h.app.cup.opponent].name);assert.deepEqual(h.app.match.score,[0,0]);
    h.app.match.score=[0,1];h.app.match.finish();h.app.syncMatch();h.click('continueCup');
    assert.equal(h.app.view,'trophy');assert.ok(!h.app.champion);assert.ok(h.elements.get('cupCelebration').classList.contains('hidden'));
   }
@@ -4130,8 +4431,8 @@ test('playing another cup and changing teams clear winner presentation without c
 });
 test('champion summary preserves a drawn final and its actual shootout winning score',()=>{
  const h=uiHarness(html);h.chooseMode('cup');
- for(let round=0;round<2;round++){h.click('startMatch');h.flush();h.app.match.score=[1,0];h.app.match.finish();h.app.syncMatch();h.click('continueCup');}
- h.click('startMatch');h.flush();const m=h.app.match;m.score=[0,0];m.finish();h.app.syncMatch();
+ for(let round=0;round<7;round++)playCupGame(h);
+ h.click('startMatch');h.flush();const m=h.app.match;m.score=[0,0];m.period=4;m.endPeriod();h.app.syncMatch();
  while(!m.penalties.done){playShootoutKick(m,m.penalties.turn===0?'goal':'save');h.app.syncMatch();h.click('nextPenalty');}
  assert.equal(h.app.view,'full');h.click('continueCup');
  assert.ok(h.app.champion);assert.ok(h.elements.get('championFinal').textContent.includes('0 – 0'));
@@ -4306,7 +4607,7 @@ test('compact HUD country codes retain full names tooltips flags and owner kit l
    const nation=m[side],code=h.elements.get(side+'Code'),name=h.elements.get(side+'Name');
    assert.equal(code.textContent,nation.code);assert.ok(/^[A-Z]{3}$/.test(code.textContent));
    assert.equal(code.title,nation.name);assert.equal(name.textContent,nation.name);assert.equal(name.title,nation.name);
-   assert.equal(h.elements.get(side+'Flag').textContent,nation.flag);
+   checkFlag(h.elements.get(side+'Flag'),nation);
    const kit=h.elements.get(side+'Kit').getAttribute('aria-label');assert.ok(kit.includes(nation.name));
    if(mode==='multi')assert.ok(kit.includes(side==='home'?'Player 1.':'Player 2.'));
   }
@@ -4708,7 +5009,7 @@ test('forecast uses the actual kick contact model and clears its graphics at rel
    const intent=h.app.pointerAim(h.app.drag);assert.ok(intent.shot);
    const expected=m.previewKick(m.owner,intent.target,intent.power,false);
    assert.deepEqual(h.app.drawnForecast,expected,'trajectory and crossing stay on authoritative physics, not delayed artwork');
-   assert.ok(h.draws.some(d=>d.method==='setLineDash'&&Math.abs(d.args[0][0]-5*1100/width)<1e-7));
+   assert.ok(h.draws.some(d=>d.method==='setLineDash'&&Math.abs(d.args[0][0]-6*1100/width)<1e-7));
    const first=expected.points[0];
    if(!m.restartGuard)assert.ok(Math.abs(distance(first,m.owner)-10)<1e-7,'forecast begins at modeled foot contact, not current carried-ball position');
    assert.equal(h.app.drawnBall.owner,m.ball.owner);
@@ -4723,13 +5024,13 @@ test('forecast uses the actual kick contact model and clears its graphics at rel
   }
   c.handlers.pointerup(pointerEvent(h,b.x,b.y));advanceToContact(m);h.draws.length=0;h.app.render();
   assert.equal(h.app.drawnBall.owner,null);
-  assert.ok(!h.draws.some(d=>d.method==='setLineDash'&&Math.abs(d.args[0][0]-5*1100/width)<1e-7),'no stale forecast artwork after kick contact');
+  assert.ok(!h.draws.some(d=>d.method==='setLineDash'&&Math.abs(d.args[0][0]-6*1100/width)<1e-7),'no stale forecast artwork after kick contact');
  }
  assert.ok(visibleCrossings>0);
 });
 test('rings selection and edge indicators use one rendered snapshot through ordinary pass reception',()=>{
  let totalEdges=0;
- for(const local of [false,true])for(const hz of [60,120])for(const width of [333,887]){
+ for(const local of [false,true])for(const hz of [60,120])for(const width of [240,333,887]){
   const h=uiHarness(html);h.elements.get('game').getBoundingClientRect=()=>({left:0,top:0,width,height:596});
   h.chooseMode(local?'multi':'practice');if(local)h.click('startLocal');h.flush();h.tick(100);
   h.window.handlers.keydown(keyEvent(local?'f':'e'));const m=h.app.match;
@@ -5650,7 +5951,10 @@ test('local aim labels fit the existing narrow panel and exclude throw-in replay
  m.phase='playing';m.setPiece='Throw-in';assert.equal(h.app.localShotPreview(),null);
  const markup=html.match(/<p id="localPauseHelp"[^>]*>([\s\S]*?)<\/p>/)[1];
  assert.ok(markup.includes('Movement still runs your player'));assert.ok(markup.includes('shot locks on key press'));
- assert.ok(/width=\(intent.controlLabel\|\|height\?116:72\)\*unit/.test(html),'placement label uses the existing larger safe panel width');
+ const label=h.draws.findIndex(d=>d.method==='fillText'&&String(d.args[0]).includes('P1 G ·'));
+ const bg=h.draws[label-1];assert.equal(bg.method,'fillRect');
+ assert.ok(bg.args[2]*333/1100>=126,'placement label uses the larger safe panel width');
+ assert.ok(bg.args[0]>=0&&bg.args[0]+bg.args[2]<=1100);
 });
 
 test('normal local input previews and locks placed shots for P1 kickoff and P2 after a real keeper catch',()=>{
@@ -6388,7 +6692,7 @@ for(let nation=0;nation<NATIONS.length;nation++)for(const period of [1,2])for(co
   if(receipt)outlets.add(receipt.id%11);m.releaseKick=release;m.giveBall=give;
  }
 }
-assert.equal(total,384);assert.deepEqual(failures,[]);assert.deepEqual([...outlets].sort(),[5,6,7]);
+assert.equal(total,NATIONS.length*2*2*3);assert.deepEqual(failures,[]);assert.deepEqual([...outlets].sort(),[5,6,7]);
 });
 test('AI ground kickoff delivery retains legal positioning timing and actual reception at 30 60 and 120 Hz',()=>{
  for(const team of [0,1])for(const period of [1,2])for(const hz of [30,60,120]){
@@ -7488,6 +7792,7 @@ function ordinaryLoftReception(hz=60,width=1180){
 test('ordinary E then Shift E creates a visible header and controllable reception without field-state injection',()=>{
  for(const hz of [30,60,120])for(const width of [508,1180]){
   const r=ordinaryLoftReception(hz,width);
+  assert.deepEqual(r.passes,[2,0],'the cushioned header controls the second pass');
   assert.equal(r.headers.length,1);assert.equal(r.headers[0].id,9);
   assert.ok(r.headers[0].ball.z>=27);assert.equal(r.headers[0].ball.owner,null);
   assert.equal(r.owner,9);assert.equal(r.phase,'playing');assert.deepEqual(r.score,[0,0]);
@@ -7517,6 +7822,257 @@ test('pointer loft preserves intended teammate targeting and clears on pause wit
  let n=0;while(!m.owner&&m.phase==='playing'&&n++<180)m.step(1/60,h.app.input());
  if(m.owner?.team===0){h.window.handlers.keydown(keyEvent(' '));h.window.handlers.keyup(keyEvent(' '));assert.equal(m.pendingKick?.loft,false);}
 });
+
+// One-stroke deliveries. These tests go through the real canvas input handlers
+// and strike animation, with no modifier keys, extra clicks or timers.
+function deliveryFixture(width,height,period=1){
+ const f=passReceptionFixture(width,height),{h,m,p,r}=f,cam=h.app.camera;
+ m.period=period;m.random=()=>.5;m.protection=1;
+ const d=m.direction(0);
+ for(const q of m.players)if(q!==p&&q!==r){q.x=550+310*d;q.y=105+q.id%7*55;}
+ r.x=p.x+125*d;r.y=p.y;
+ const defender=m.players[14];defender.x=p.x+125*d*.53;defender.y=p.y;
+ cam.ready=false;h.app.render(0);h.draws.length=0;
+ return {...f,cam,defender};
+}
+test('one drag gives continuous, reversible pass elevation on mouse, touch and pen from the player or empty grass',()=>{
+ for(const [width,height,type] of [[1280,720,'mouse'],[390,844,'touch'],[568,320,'touch'],[768,1024,'pen']]){
+  const {h,c,m,p,r,cam}=deliveryFixture(width,height);
+  for(const [x,y,startZ] of [[0,0,0],[0,0,23],[55,95,0],[105,113,0]]){
+   const ev=q=>pointerEvent(h,q.x+x,q.y+y,52,type),project=z=>ev(cam.project(r.x,r.y,z));
+   c.handlers.pointerdown(ev(cam.project(p.x,p.y,startZ)));
+   const rises=[];
+   for(const z of [0,8,12,16,21,16,12,8,0]){
+    c.handlers.pointermove(project(z));
+    const a=h.app.pointerAim(h.app.drag),target=a.target;
+    assert.equal(a.shot,false,JSON.stringify({width,startZ,x,y,z,a}));assert.equal(target.receiverId,r.id);
+    assert.equal(target.x,r.x);assert.equal(target.y,r.y);
+    const b=launchState(p,target,a.power,a.loft,m.restartGuard,false);
+    const forecast=tracePass(p,target,a.power,a.loft,m.restartGuard);
+    assert.ok(Math.abs(forecast.angle-180/Math.PI*Math.atan2(.65*b.vz,Math.hypot(b.vx,b.vy)))<1e-8);
+    rises.push(b.vz);
+    if(z===21){
+     h.app.render(0);
+     assert.ok(h.draws.some(d=>d.method==='fillText'&&/^LOFT · \d+°/.test(d.args[0])));
+     assert.ok(forecast.bounce&&distance(forecast.bounce,r)<.01,'first bounce at the selected receiver');
+    }
+   }
+   assert.equal(rises[0],0);assert.ok(rises[4]>245);
+   assert.ok(rises.slice(1,5).every((z,i)=>z>rises[i]),rises.join(' '));
+   assert.deepEqual(rises,[...rises].reverse());
+   c.handlers.pointercancel(project(0));c.handlers.pointerup(project(0));
+   assert.equal(h.app.drag,null);assert.equal(m.pendingKick,null);
+  }
+ }
+});
+test('dragging higher sends the ball over a defender who intercepts the ground pass in both directions at 30/60/120 Hz',()=>{
+ for(const hz of [30,60,120])for(const period of [1,2])for(const z of [0,21]){
+  const [width,height]=period===1?[1280,720]:[390,844];
+  const {h,c,m,p,r,cam,defender}=deliveryFixture(width,height,period);
+  const ev=q=>pointerEvent(h,q.x,q.y,8,period===1?'mouse':'touch');
+  const end=ev(cam.project(r.x,r.y,z));
+  c.handlers.pointerdown(ev(cam.project(p.x,p.y)));c.handlers.pointermove(end);c.handlers.pointerup(end);
+  assert.equal(m.pendingKick.target.receiverId,r.id);assert.equal(m.pendingKick.loft,z>0);
+  advanceToContact(m);
+  assert.equal(m.flight.receiverId,r.id);assert.equal(m.ball.vz>0,z>0);
+  const expected=tracePass(p,{...m.flight.target,receiverId:r.id,lift:z?1:0},1,z>0,null);
+  const peak=Math.max(...expected.points.map(q=>q.z));
+  let greatest=0,over=0;
+  for(let i=0;i<hz*2&&!m.owner;i++){
+   m.step(1/hz,h.app.input());greatest=Math.max(greatest,m.ball.z);
+   if(distance(defender,m.ball)<20)over=Math.max(over,m.ball.z);
+  }
+  assert.ok(Math.abs(greatest-peak)<.2,'the preview agrees with the released trajectory');
+  assert.ok(z?over>43:over===0);
+  assert.equal(m.owner?.id,z?r.id:defender.id);assert.deepEqual(m.passes,[1,0]);assert.deepEqual(m.shots,[0,0]);
+ }
+ const {h,c,m,p,r,cam}=deliveryFixture(1280,720),a=cam.project(p.x,p.y),b=cam.project(r.x,r.y,17);
+ c.handlers.pointerdown(pointerEvent(h,a.x,a.y));c.handlers.pointermove(pointerEvent(h,b.x,b.y));c.handlers.pointerup(pointerEvent(h,b.x,b.y));
+ for(let i=0;i<120&&m.event!=='Headed clearance';i++)m.step(1/120,h.app.input());
+ assert.equal(m.event,'Headed clearance','middle elevation can be headed away');
+});
+test('a raised line into space chips the ball without requiring a teammate at its tip',()=>{
+ const {h,c,m,p,cam}=deliveryFixture(1280,720),a=cam.project(p.x,p.y);
+ for(const q of m.players)if(q!==p)q.x=210;
+ const ev=angle=>pointerEvent(h,a.x+158*Math.cos(angle),a.y-158*Math.sin(angle));
+ c.handlers.pointerdown(pointerEvent(h,a.x,a.y));
+ let previous=-1;
+ for(const angle of [0,.25,.42,.62,.92]){
+  c.handlers.pointermove(ev(angle));
+  const q=h.app.pointerAim(h.app.drag),b=launchState(p,q.target,q.power,q.loft,null,false);
+  assert.ok(q.target.space&&!q.shot&&!Number.isInteger(q.target.receiverId),JSON.stringify({angle,q}));
+  assert.ok(b.vz>previous);if(!angle)assert.equal(b.vz,0);
+  previous=b.vz;
+ }
+ c.handlers.pointerup(ev(.92));advanceToContact(m);
+ assert.ok(m.flight.space&&m.ball.vz>170);assert.equal(m.shots[0],0);
+});
+
+test('a wide lob and the receiver’s cushioned header count as one completed delivery',()=>{
+ for(const [width,height] of [[1366,768],[2180,1312]])for(const id of [5,7]){
+  const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height});
+  h.chooseMode('practice');h.flush();h.app.render(0);
+  const m=h.app.match,r=m.players[id],cam=h.app.camera;
+  const from=cam.project(m.owner.x,m.owner.y),to=cam.project(r.x,r.y,21);
+  c.handlers.pointerdown(pointerEvent(h,from.x,from.y));c.handlers.pointermove(pointerEvent(h,to.x,to.y));
+  c.handlers.pointerup(pointerEvent(h,to.x,to.y));advanceToContact(m);
+  let header=false;
+  for(let frame=0;frame<120&&!m.owner;frame++){
+   m.step(1/60,h.app.input());
+   if(m.flight?.header)header=true;
+  }
+  assert.ok(header);assert.equal(m.owner?.id,r.id);assert.equal(m.active,r.id);
+  assert.deepEqual(m.passes,[1,0]);assert.deepEqual(m.shots,[0,0]);
+ }
+});
+
+test('short lines can aim above the boots to lift over a marker and still reach the same forward teammate',()=>{
+ for(const [width,height] of [[1280,720],[568,320],[844,390]])for(const period of [1,2]){
+  const {h,c,m,p,r,cam}=deliveryFixture(width,height,period),d=m.direction(0);
+  const from=cam.project(p.x,p.y),ev=q=>pointerEvent(h,q.x,q.y,8,width<1000?'touch':'mouse');
+  for(const q of m.players)if(q!==p&&q!==r){q.x=550-310*d;q.y=105+q.id%7*55;}
+  for(const len of [110,155,210])for(const side of [-55,0,65])for(const size of [.35,.6,.85,1]){
+   r.x=p.x+len*d;r.y=p.y+side;
+   c.handlers.pointerdown(ev(from));
+   let previous=-1;
+   for(const z of [0,8,12,16,21]){
+    const b=cam.project(r.x,r.y,z);
+    c.handlers.pointermove(ev({x:from.x+(b.x-from.x)*size,y:from.y+(b.y-from.y)*size}));
+    const {shot,target}=h.app.pointerAim(h.app.drag),lift=target.lift||0;
+    assert.equal(shot,false,'the hidden miniature goal must not intercept an explicit pass');
+    assert.equal(target.receiverId,r.id);assert.ok(lift>previous);
+    if(z===0)assert.equal(lift,0);
+    if(z===21)assert.ok(lift>.95);
+    previous=lift;
+   }
+   c.handlers.pointercancel(ev(from));
+  }
+ }
+});
+
+
+test('short angled shots rise off the ground before the drag reaches the goal face',()=>{
+ for(const period of [1,2]){
+  const {h,c,m,cam}=deliveryFixture(1280,720),{p,goal}=placeShot(m,180,0,0,period);
+  cam.ready=false;h.app.render(0);
+  const start=cam.project(p.x,p.y),middle=cam.project(goal,FIELD.cy);
+  const at=rise=>pointerEvent(h,(start.x+middle.x)/2,(start.y+middle.y)/2-rise);
+  c.handlers.pointerdown(pointerEvent(h,start.x,start.y));
+  let previous=-1;
+  for(const rise of [0,14,26,40]){
+   c.handlers.pointermove(at(rise));
+   const a=h.app.pointerAim(h.app.drag),preview=h.app.shotForecast();
+   assert.ok(a.shot&&!Number.isFinite(a.target.goalZ));assert.ok(preview.angle>previous);
+   if(!rise)assert.equal(preview.angle,0);
+   previous=preview.angle;
+  }
+  c.handlers.pointerup(at(40));assert.ok(m.pendingKick.shot);advanceToContact(m);
+  assert.ok(m.ball.vz>80);assert.equal(m.shots[0],1);
+ }
+});
+test('the same held goal aim survives camera motion and small corrections can immediately lower it',()=>{
+ for(const [width,height] of [[1280,720],[844,390],[390,844]])for(const period of [1,2]){
+  const {h,c,m,p,end}=trackpadPlacement({period,range:185,carrierY:90,side:40,z:34,width,height});
+  const cam=h.app.camera,goal=m.goalX(0),intent=()=>h.app.pointerAim(h.app.drag);
+  const pinned=intent().target.goalZ;
+  assert.ok(pinned>49);
+  const posts=[-54,54].map(offset=>cam.project(goal,FIELD.cy+offset));
+  assert.ok(Math.abs(posts[0].x-posts[1].x)*width/1100>24,'the goal face is wide enough for height placement');
+  for(let i=0;i<30;i++){
+   cam.update({...m.snapshot(),shootingGoal:goal,aim:intent().target},1/60);
+   assert.equal(intent().target.goalZ,pinned);
+  }
+  const crossing=h.app.shotForecast().crossing;
+  assert.ok(Math.abs(crossing.y-FIELD.cy-40)<.02);assert.ok(Math.abs(crossing.z-pinned)<.02);
+  const lower=cam.project(goal,FIELD.cy+40,4);
+  assert.ok(distance(lower,end)>1);c.handlers.pointermove(pointerEvent(h,lower.x,lower.y));
+  const low=intent().target;
+  assert.ok(low.goalZ<5);assert.equal(p.id,m.owner.id);
+  c.handlers.pointerup(pointerEvent(h,lower.x,lower.y));assert.equal(m.pendingKick.target.goalZ,low.goalZ);
+ }
+});
+test('one drag can drive into a free-kick wall, clear it into the net or sail over the crossbar',()=>{
+ for(const [width,height] of [[1280,720],[844,390],[390,844]])for(const period of [1,2]){
+  const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height});
+  h.chooseMode('practice');h.flush();const m=h.app.match,cam=h.app.camera;h.app.render(0);
+  for(const z of [0,37,60]){
+   const {p,goal,d,keeper}=placeShot(m,205,0,0,period);
+   for(const q of m.players)if(q!==p&&q!==keeper){q.x=550-d*190;q.y=105+q.id%7*55;}
+   for(let i=0;i<4;i++){
+    const defender=m.players[12+i];defender.x=p.x+77*d;defender.y=p.y+37*77/205+(i-1.5)*12;
+   }
+   m.stopForRestart({type:'Direct Free Kick',team:0,x:p.x,y:p.y,taker:p.id});
+   m.takeRestart();cam.ready=false;h.app.render(0);
+   const start=cam.project(p.x,p.y),at=cam.project(goal,FIELD.cy+37,z);
+   const scale=h.app.goalAimGuide(p)?.scale??1;
+   const to=pointerEvent(h,start.x+scale*(at.x-start.x),start.y+scale*(at.y-start.y),7,'touch');
+   c.handlers.pointerdown(pointerEvent(h,start.x,start.y,7,'touch'));c.handlers.pointermove(to);
+   const forecast=h.app.shotForecast();
+   assert.equal(forecast.onTarget,z<44);
+   c.handlers.pointerup(to);advanceToContact(m);
+   let over=0;
+   for(let i=0;i<240&&m.phase==='playing'&&!m.owner;i++){
+    m.step(1/120,{dx:0,dy:0});
+    if(Math.abs(m.ball.x-(p.x+77*d))<6)over=Math.max(over,m.ball.z);
+   }
+   if(!z){assert.equal(over,0);assert.ok(m.owner.id>=12&&m.owner.id<=15);}
+   else if(z<44){assert.ok(over>30);assert.equal(m.phase,'goal');}
+   else{assert.ok(over>40);assert.equal(m.phase,'restart');assert.equal(m.restart.type,'Goal Kick');}
+  }
+ }
+});
+
+
+test('close-range touch shots use the visible goal or the displayed guide without competing hit areas',()=>{
+ for(const [width,height] of [[568,320],[844,390],[1280,720]])for(const period of [1,2]){
+  const h=uiHarness(html),c=h.elements.get('game');c.getBoundingClientRect=()=>({left:0,top:0,width,height});
+  h.chooseMode('practice');h.flush();const m=h.app.match,cam=h.app.camera;h.app.render(0);
+  let direct=0,mini=0;
+  for(const [range,flank] of [[18,-210],[30,-160],[52,0],[55,-20],[60,125],[145,50],[360,0]]){
+   const {p,goal}=placeShot(m,range,flank,0,period);m.followBall();
+   cam.update({...m.snapshot(),shootingGoal:goal},0,false,true);
+   const start=cam.project(p.x,p.y),guide=h.app.goalAimGuide(p);
+   if(guide)mini++;else direct++;
+   if(range===52)assert.equal(guide,null,'the unobstructed real net is available at close range');
+   for(const side of [-40,40])for(const z of [1.5,18,34]){
+    const real=cam.project(goal,FIELD.cy+side,z);
+    const point=guide?{x:start.x+(real.x-start.x)*guide.scale,y:start.y+(real.y-start.y)*guide.scale}:real;
+    const event=q=>pointerEvent(h,q.x,q.y,47,'touch');
+    c.handlers.pointerdown(event(start));c.handlers.pointermove(event(point));
+    const a=h.app.pointerAim(h.app.drag);
+    assert.ok(a.shot);assert.ok(Math.abs(a.target.goalZ-(z-1.5)/.65)<.03);
+    assert.ok(Math.abs(p.y+(a.target.y-p.y)*(range+1.5)/(range+20)-FIELD.cy-side)<.03);
+    c.handlers.pointercancel(event(point));
+   }
+  }
+  assert.ok(direct>0&&mini>0);
+ }
+});
+
+
+test('the wider view retains a long high strike and its ground shadow, then restores the ordinary lens',()=>{
+ for(const [width,height] of [[1440,810],[844,390],[390,844],[320,568]])for(const period of [1,2]){
+  const {m,cam}=deliveryFixture(width,height),{p,goal,d}=placeShot(m,930,170,0,period);
+  const target={x:goal+20*d,y:FIELD.cy-30,goalZ:55};
+  const s=m.snapshot(),ball=launchState(p,target,1,false,null,true);
+  cam.update(s,0,false,true);s.ball=ball;s.active=6;
+  let apex=0;
+  for(let i=0;i<400;i++){
+   physics.advanceFreeBall(ball,1/120);
+   if((ball.x-goal)*d>physics.RULES.radius)break;
+   apex=Math.max(apex,ball.z);
+   if(Math.abs(ball.x-goal)<360){s.shootingGoal=goal;s.aim=target;}
+   cam.update(s,1/120);
+   for(const z of [0,ball.z*.65+1.5]){
+    const q=cam.project(ball.x,ball.y,z);
+    assert.ok(q.x>0&&q.y>0&&q.x<cam.width&&q.y<cam.height,JSON.stringify({width,height,i,z,period,q,ball}));
+   }
+  }
+  assert.ok(apex>300);
+  ball.z=0;cam.update(s,1/60);assert.equal(cam.rise,0);assert.equal(cam.groundZoom,undefined);
+ }
+});
+
 test('live interpolation snaps a headed or parried flight at actual contact instead of blending through it',()=>{
  const h=uiHarness(html);h.chooseMode('practice');h.flush();
  const {m,input}=aerialContactFixture();const a=m.snapshot();m.step(1/60,input);const b=m.snapshot();
@@ -8103,10 +8659,10 @@ test('touch pass power and target captions stay clear of the projected goal and 
   const tools=[];
   for(let i=0;i<h.draws.length;i++){
    const d=h.draws[i];
-   if(d.method!=='fillText'||!/^GOAL AIM|^PASS |^INTO SPACE/.test(d.args[0]))continue;
+   if(d.method!=='fillText'||!/^GOAL AIM|^PASS |^CHIP |^LOFT |^INTO SPACE/.test(d.args[0]))continue;
    const bg=h.draws[i-1];assert.equal(bg.method,'fillRect');
    const [left,top,w,hgt]=bg.args,rect={left,top,right:left+w,bottom:top+hgt};
-   for(const box of tools.concat(guide.reserved))assert.equal(panelOverlap(rect,box),0);
+   for(const box of tools.concat(guide.reserved))assert.ok(panelOverlap(rect,box)<1e-7);
    tools.push(rect);
   }
   assert.equal(tools.length,3);c.handlers.pointerup(pointerEvent(h,end.x,end.y,32,'touch'));
@@ -8243,7 +8799,7 @@ test('coarse-pointer restarts give short instructions and leave the kickoff rece
  h.chooseMode('practice');h.flush();
  for(const period of [1,2]){
   const m=installCueRestart(h,'Kick-off',0,period);
-  assert.equal(cue.textContent,'KICK-OFF · Hold + drag, then release to pass');
+  assert.equal(cue.textContent,'KICK-OFF · Hold + drag to a teammate’s feet. Slide up for a lob, then release');
   assert.equal(messages.classList.contains('above-kickoff'),m.direction(0)<0);
   h.window.handlers.keydown(keyEvent('e'));advanceToContact(m);h.app.syncMatch();
   assert.equal(messages.classList.contains('above-kickoff'),false);
