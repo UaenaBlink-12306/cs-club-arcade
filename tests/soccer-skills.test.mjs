@@ -7829,6 +7829,189 @@ function deliveryFixture(width,height,period=1){
  cam.ready=false;h.app.render(0);h.draws.length=0;
  return {...f,cam,defender};
 }
+test('a short line from boots, shirt or head gives the same run, power and release',()=>{
+ for(const [width,height,type] of [[1280,720,'mouse'],[568,320,'touch'],[390,844,'touch'],[768,1024,'pen']]){
+  for(const period of [1,2]){
+   const {h,c,m,p,r,cam}=deliveryFixture(width,height,period);
+   const at=cam.project(p.x,p.y),ev=q=>pointerEvent(h,q.x,q.y,21,type);
+   const play=(start,tip)=>{
+    c.handlers.pointerdown(ev(start));c.handlers.pointermove(ev(tip));
+    const k=h.app.pointerAim(h.app.drag),run=h.app.input();
+    c.handlers.pointercancel(ev(tip));
+    return {k,run,ball:launchState(p,k.target,k.power,k.loft,null,k.shot)};
+   };
+   const toes=cam.project(r.x,r.y),head=cam.project(r.x,r.y,21);
+   const short=q=>({x:at.x+(q.x-at.x)*.6,y:at.y+(q.y-at.y)*.6});
+   const grass={x:at.x-m.direction(0)*132,y:at.y-69};
+   for(const tip of [short(toes),short(head),grass]){
+    const ref=play(at,tip);
+    for(const [z,offset] of [[8,-3],[16,4],[23,0]]){
+     const start=cam.project(p.x,p.y,z);start.x+=offset*start.scale;
+     const {k,run,ball}=play(start,tip);
+     assert.equal(k.shot,ref.k.shot);assert.equal(k.target.receiverId,ref.k.target.receiverId);
+     assert.ok(distance(k.target,ref.k.target)<1e-6&&Math.abs(k.power-ref.k.power)<1e-6);
+     for(const key of ['vx','vy','vz'])assert.ok(Math.abs(ball[key]-ref.ball[key])<1e-6,key);
+     assert.ok(Math.hypot(run.dx-ref.run.dx,run.dy-ref.run.dy)<1e-6);
+    }
+   }
+   const start=cam.project(p.x,p.y,23);
+   for(const change of [0,4,10]){
+    const end={x:start.x+change,y:start.y};
+    c.handlers.pointerdown(ev(start));c.handlers.pointermove(ev(end));c.handlers.pointerup(ev(end));
+    assert.equal(m.pendingKick,null,'touching a shirt without a deliberate drag is not a kick');
+   }
+  }
+ }
+});
+test('a short shot aimed from the shirt uses the same low or rising angle at contact',()=>{
+ for(const period of [1,2])for(const rise of [0,32]){
+  const {h,c,m,cam}=deliveryFixture(1280,720),{p,goal}=placeShot(m,180,0,0,period);
+  cam.ready=false;h.app.render(0);
+  const from=cam.project(p.x,p.y),net=cam.project(goal,FIELD.cy,rise);
+  const tip={x:(from.x+net.x)/2,y:(from.y+net.y)/2},ev=q=>pointerEvent(h,q.x,q.y);
+  c.handlers.pointerdown(ev(from));c.handlers.pointermove(ev(tip));
+  const reference=inspectShot(h);c.handlers.pointercancel(ev(tip));
+  assert.ok(reference.onTarget);
+  c.handlers.pointerdown(ev(cam.project(p.x,p.y,22)));c.handlers.pointermove(ev(tip));
+  const shot=inspectShot(h);aimFrame(h,tip);
+  assert.ok(shot.onTarget&&Math.abs(shot.crossing.y-reference.crossing.y)<.01);
+  assert.ok(Math.abs(shot.crossing.z-reference.crossing.z)<.01);
+  c.handlers.pointerup(ev(tip));advanceToContact(m);
+  assert.equal(m.flight.shot,true);assert.equal(m.ball.vz>0,rise>0);
+ }
+});
+test('steering from the side never shoots at a goal hidden under the finger',()=>{
+ for(const period of [1,2]){
+  const {h,c,m,cam}=deliveryFixture(1280,720),{p,goal,d}=placeShot(m,135,0,0,period);
+  cam.ready=false;h.app.render(0);
+  const from=cam.project(p.x,p.y),finger=cam.project(goal,FIELD.cy,32);
+  const dx=-d*85,dy=-64,tip={x:from.x+dx,y:from.y+dy},ev=q=>pointerEvent(h,q.x,q.y,18,'touch');
+  c.handlers.pointerdown(ev({x:finger.x-dx,y:finger.y-dy}));c.handlers.pointermove(ev(finger));
+  aimFrame(h,tip);
+  c.handlers.pointerup(ev(finger));assert.ok(m.pendingKick.target.space);advanceToContact(m);
+  assert.equal(m.flight.shot,false);assert.equal(m.flight.space,true);
+  assert.ok(distance(m.flight.target,cam.unproject(tip.x,tip.y))<1e-6&&m.ball.vz>0);
+ }
+});
+test('raising a short pass across the receiver’s hit area keeps the same player and cannot lower the ball',()=>{
+ for(const [w,height,d,side,part] of [[1280,720,65,15,.7],[568,320,65,-15,.8],[390,844,90,-32,.8],[768,1024,90,32,.8]]){
+  for(const period of [1,2]){
+   const {h,c,m,cam,p,r}=deliveryFixture(w,height,period);
+   r.x=p.x+d*m.direction(0);r.y=p.y+side;
+   const at=cam.project(p.x,p.y),ev=q=>pointerEvent(h,q.x,q.y,18,'touch');
+   c.handlers.pointerdown(ev(cam.project(p.x,p.y,18)));
+   let prev=0;
+   for(let z=0;z<=21;z++){
+    const q=cam.project(r.x,r.y,z);
+    c.handlers.pointermove(ev({x:at.x+(q.x-at.x)*part,y:at.y+(q.y-at.y)*part}));
+    const {target,shot}=h.app.pointerAim(h.app.drag);
+    assert.equal(shot,false);assert.equal(target.receiverId,r.id,JSON.stringify({w,d,side,period,part,z,target}));
+    const lift=target.lift||0;
+    assert.ok(lift>=prev-1e-6,JSON.stringify({w,d,side,period,part,z,prev,lift}));prev=lift;
+   }
+   assert.ok(prev>0);c.handlers.pointercancel(ev(at));
+  }
+ }
+});
+test('a long diagonal flick and a height adjustment to a nearer player share a lane at kick-off',()=>{
+ for(const period of [1,2]){
+  const h=uiHarness(html),c=h.elements.get('game');h.chooseMode('practice');h.flush();
+  const {match:m,camera:cam}=h.app;m.period=period;m.kickoff(0);cam.ready=false;h.app.render(0);
+  const ev=q=>pointerEvent(h,q.x,q.y),pos=(q,z=0)=>cam.project(q.x,q.y,z);
+  const at=pos(m.owner),shirt=pos(m.owner,17),near=pos(m.players[6]),far=pos(m.players[2]);
+  const part=180/distance(at,far),tip={x:at.x+(far.x-at.x)*part,y:at.y+(far.y-at.y)*part};
+  const low={x:tip.x,y:at.y+(near.y-at.y)*(tip.x-at.x)/(near.x-at.x)};
+  for(const steps of [1,8,45]){
+   c.handlers.pointerdown(ev(shirt));
+   for(let i=1;i<=steps;i++)c.handlers.pointermove(ev({x:shirt.x+(tip.x-shirt.x)*i/steps,y:shirt.y+(tip.y-shirt.y)*i/steps}));
+   const deep=h.app.pointerAim(h.app.drag);
+   assert.equal(deep.target.receiverId,2);assert.equal(deep.loft,false);
+   c.handlers.pointercancel(ev(tip));
+  }
+  // A short last sample in a continuing diagonal flick isn't a lift.
+  c.handlers.pointerdown(ev(shirt));
+  for(const [x,y] of [[23,-6],[17,-4],[10.5,-3.2],[4,-2.5],[.5,-.3]]){
+   c.handlers.pointermove(ev({x:tip.x+Math.sign(at.x-tip.x)*x,y:tip.y+y}));
+  }
+  assert.equal(h.app.pointerAim(h.app.drag).target.receiverId,2);
+  c.handlers.pointercancel(ev(tip));
+  c.handlers.pointerdown(ev(shirt));
+  for(const end of [low,tip,low,tip]){
+   c.handlers.pointermove(ev(end));const k=h.app.pointerAim(h.app.drag);
+   assert.equal(k.target.receiverId,6);assert.equal(k.loft,end===tip);
+  }
+  for(let i=0;i<=32;i++){
+   const t=Math.abs(16-i)/16;
+   c.handlers.pointermove(ev({x:tip.x+(i%2?1:-1)*1.8,y:low.y+(tip.y-low.y)*t}));
+   const k=h.app.pointerAim(h.app.drag);
+   assert.equal(k.target.receiverId,6,'small lateral movement during a lift stays on the same shirt');
+   if(i===16)assert.equal(k.loft,false);
+  }
+  c.handlers.pointerup(ev(tip));assert.equal(m.pendingKick.target.receiverId,6);
+  advanceToContact(m);assert.ok(m.ball.vz>0);
+ }
+});
+test('touching the taker beside the kick-off spot gives absolute control of the white tip',()=>{
+ for(const period of [1,2]){
+  const h=uiHarness(html);h.chooseMode('practice');h.flush();
+  const c=h.elements.get('game'),{match:m,camera:cam}=h.app;
+  m.period=period;m.kickoff(0);cam.ready=false;h.app.render(0);
+  const p=h.app.drawnPlayers.get(m.owner.id),pose=h.app.playerPose(p,h.app.drawnBall);
+  const root=h.app.playerOrigin(p,pose),shoulder=cam.project(root.x,root.y,18),from=cam.project(p.x,p.y);
+  shoulder.x+=Math.sign(shoulder.x-from.x)*6*shoulder.scale;
+  const r=m.players[6],tip=cam.project(r.x,r.y,21),ev=q=>pointerEvent(h,q.x,q.y,3,'touch');
+  c.handlers.pointerdown(ev(shoulder));c.handlers.pointermove(ev(tip));aimFrame(h,tip);
+  c.handlers.pointerup(ev(tip));assert.equal(m.pendingKick.target.receiverId,6);
+  assert.equal(m.pendingKick.loft,true);
+ }
+});
+test('a moving receiver takes the height from the shirt visible between simulation steps',()=>{
+ for(const [width,height] of [[1280,720],[390,844]]){
+  const h=uiHarness(html),c=h.elements.get('game');
+  c.getBoundingClientRect=()=>({left:0,top:0,width,height});
+  h.chooseMode('practice');h.flush();h.app.render(0);h.tick(100);
+  const {match:m,camera:cam,drawnPlayers}=h.app,ev=q=>pointerEvent(h,q.x,q.y);
+  h.window.handlers.keydown(keyEvent('e'));h.window.handlers.keyup(keyEvent('e'));
+  let checked=false;
+  for(let frame=1;frame<=120&&!checked;frame++){
+   h.tick(100+frame*1000/120);h.draws.length=0;
+   if(m.owner?.id!==6)continue;
+   const p=drawnPlayers.get(6),start=cam.project(p.x,p.y,17);
+   for(const r of m.players.slice(1,11)){
+    if(r===m.owner)continue;
+    const painted=drawnPlayers.get(r.id),tip=cam.project(painted.x,painted.y,12);
+    if(tip.x<5||tip.x>1095||tip.y<25||tip.y>cam.height-20||distance(start,tip)<40)continue;
+    if(Math.abs(tip.y-cam.project(r.x,r.y,12).y)<.4)continue;
+    c.handlers.pointerdown(ev(start));c.handlers.pointermove(ev(tip));
+    const {target}=h.app.pointerAim(h.app.drag);c.handlers.pointercancel(ev(tip));
+    if(target.receiverId!==r.id)continue;
+    const t=8/17;
+    assert.ok(Math.abs(target.lift-t*t*(3-2*t))<1e-6);
+    checked=true;break;
+   }
+  }
+  assert.ok(checked,'a receiver ran between the last two rendered positions');
+ }
+});
+test('a head-on pass eases past head height without switching straight from a lob to a ground ball',()=>{
+ for(const [width,height] of [[390,844],[768,1024]]){
+  const {h,c,cam,p,r}=deliveryFixture(width,height,2),ev=q=>pointerEvent(h,q.x,q.y,9,'touch');
+  const at=cam.project(p.x,p.y);
+  c.handlers.pointerdown(ev(at));
+  let last=0;
+  for(let z=0;z<=55;z++){
+   c.handlers.pointermove(ev(cam.project(r.x,r.y,z)));
+   const a=h.app.pointerAim(h.app.drag),lift=a.target.lift||0;
+   assert.equal(a.target.receiverId,r.id);assert.ok(Math.abs(lift-last)<.17);
+   if(z<=24)assert.ok(lift>=last);
+   if(z===21)assert.ok(lift>.95);
+   last=lift;
+  }
+  c.handlers.pointermove(ev(cam.project(r.x,r.y)));
+  assert.equal(h.app.pointerAim(h.app.drag).loft,false);
+  c.handlers.pointerup(ev(cam.project(r.x,r.y)));assert.equal(h.app.match.pendingKick.loft,false);
+ }
+});
 test('one drag gives continuous, reversible pass elevation on mouse, touch and pen from the player or empty grass',()=>{
  for(const [width,height,type] of [[1280,720,'mouse'],[390,844,'touch'],[568,320,'touch'],[768,1024,'pen']]){
   const {h,c,m,p,r,cam}=deliveryFixture(width,height);

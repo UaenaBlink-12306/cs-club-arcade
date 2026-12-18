@@ -4298,12 +4298,34 @@ function cancelDrag(){
   const id=drag?.id;drag=null;
   if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
 }
+// The visible player can be up to one simulation tick behind the engine.
+// Sample the same positions as the line and the receiving player's boots.
+function aimPosition(p){
+  const frame=renderPair?.painted;
+  return frame&&renderPair.match===match&&frame.at===match.elapsed&&frame.ball.owner===match.ball.owner?
+    frame.players[p.id]:p;
+}
 // Use the visible body as the drag origin. Unprojecting the top of a tall
 // player as grass would put it several metres behind their actual position.
 function onPlayer(p,screen){
-  const foot=camera.project(p.x,p.y),head=camera.project(p.x,p.y,25);
+  const shown=aimPosition(p),foot=camera.project(shown.x,shown.y);
   const pad=Math.max(12*W/canvas.getBoundingClientRect().width,11*foot.scale);
-  return Math.hypot(screen.x-foot.x,screen.y-clamp(screen.y,head.y,foot.y))<=pad;
+  const hit=q=>Math.hypot(screen.x-q.x,screen.y-clamp(screen.y,q.y-25*q.scale,q.y))<=pad;
+  if(hit(foot))return true;
+  // On a restart the taker stands beside the spot. Both the taker and
+  // the stationary ball should let the player aim directly at a point.
+  if(match.restartGuard?.taker!==p.id||match.setPiece==='Throw-in')return false;
+  const root=playerOrigin({id:p.id,x:p.x,y:p.y,angle:p.visualAngle??p.angle},{approach:1,kick:0});
+  return hit(camera.project(root.x,root.y));
+}
+function beginAim(aim,p,screen){
+  aim.start=screen;
+  // A held gesture keeps its absolute or relative controls through a turnover.
+  aim.nearPlayer??=onPlayer(p,screen);
+  const shown=aimPosition(p);
+  // Running is relative to the initial press. A tracking camera must not
+  // steer a held run into a defender as it catches up to the player.
+  aim.steerFrom=aim.nearPlayer?camera.project(shown.x,shown.y):screen;
 }
 canvas.addEventListener('pointerdown',event=>{
   if(drag||event.isPrimary===false||(event.button!==undefined&&event.button!==0))return;
@@ -4316,17 +4338,22 @@ canvas.addEventListener('pointerdown',event=>{
     const candidate=match.nearest(0,q);if(distance(candidate,q)<40)match.selectPlayer(0,candidate.id,true);
   }
   const rect=canvas.getBoundingClientRect();
-  drag={bounds:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},id:event.pointerId,pointerType:event.pointerType||'mouse',player:match.active,possession:match.possessionSerial,nearPlayer:onPlayer(match.players[match.active],screen),start:screen,last:screen,screenDx:0,screenDy:0,moveDx:0,moveDy:0,armed:true,dx:0,dy:0};
+  drag={bounds:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},id:event.pointerId,pointerType:event.pointerType||'mouse',player:match.active,possession:match.possessionSerial,last:screen,screenDx:0,screenDy:0,moveDx:0,moveDy:0,armed:true,dx:0,dy:0};
+  beginAim(drag,match.players[drag.player],screen);
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove',event=>{
   if(!drag||event.pointerId!==drag.id)return;
   updateDrag();if(!drag)return;
   const q=point(event);drag.last=q;drag.screenDx=q.x-drag.start.x;drag.screenDy=q.y-drag.start.y;
-  if(Math.hypot(drag.screenDx,drag.screenDy)>=6)drag.armed=true;
-  if(drag.armed){drag.moveDx=drag.screenDx;drag.moveDy=drag.screenDy;}
+  const moved=Math.hypot(drag.screenDx,drag.screenDy)>=6;
+  if(moved)drag.armed=true;
+  if(drag.armed){
+    drag.moveDx=moved?q.x-drag.steerFrom.x:0;drag.moveDy=moved?q.y-drag.steerFrom.y:0;
+  }
   updateDrag();
-  if(drag?.armed&&match.ball.owner===drag.player&&!match.pendingKick){
+  if(!moved&&drag)drag.locked=null;
+  if(moved&&drag?.armed&&match.ball.owner===drag.player&&!match.pendingKick){
     pointerAim(drag,drag.screenDx,drag.screenDy,true);
   }
 });
@@ -4363,19 +4390,25 @@ function goalFacePlacement(p,pointer,allowScaled=true){
 // moving up the receiver or the goal changes height without moving the
 // destination. In open space the upward slope of the line supplies lift.
 // Dead zones let a near-horizontal flick or a slightly imprecise touch roll.
-function lineElevation(p,target,tip,screenDx,screenDy,shot,unit){
-  if(match.setPiece==='Throw-in'||Number.isFinite(target.goalZ))return 0;
-  const length=Math.hypot(screenDx,screenDy);
-  if(length<12||!tip)return 0;
-  const at=camera.project(p.x,p.y);
-  const receiver=match.players[target.receiverId];
-  if(receiver){
-    const foot=camera.project(receiver.x,receiver.y);
-    const above=foot.y-tip.y;
-    if(Math.abs(tip.x-foot.x)>Math.max(17*unit,10*foot.scale)||above>Math.max(36*foot.scale,40*unit))return 0;
-    const dead=Math.max(4*foot.scale,4*unit);
-    return poseEase((above-dead)/Math.max(17*foot.scale,15*unit));
+function passElevation({foot,rayY,hitRadius},tip,unit){
+  const gap=Math.abs(tip.x-foot.x);
+  let above=foot.y-tip.y;
+  if(rayY!==null){
+    // Blend the height under the tip with the height a short line points
+    // at. Use lateral distance alone so lifting through the edge of the
+    // player's hit area cannot suddenly turn a chip into a ground pass.
+    const blend=poseEase((gap-Math.max(2*foot.scale,2*unit))/hitRadius);
+    above+=(tip.y-rayY)*blend;
   }
+  const dead=Math.max(4*foot.scale,4*unit),span=Math.max(17*foot.scale,15*unit);
+  // Head-on, a short downward flick can point straight at the feet from
+  // well above the head. Ease out beyond the body instead of cutting off.
+  const pastHead=Math.min(above,foot.y-tip.y)-26*foot.scale;
+  const outside=Math.max(pastHead,rayY===null?gap:0)-hitRadius;
+  return poseEase((above-dead)/span)*(1-poseEase(outside/span));
+}
+function lineElevation(p,at,screenDx,screenDy,shot){
+  const length=Math.hypot(screenDx,screenDy);
   if(shot){
     // A shorter gesture can still lift a drive without reaching the net.
     // Measure against the ground ray to the goal centre, so a wide run on
@@ -4394,23 +4427,25 @@ function dragTip(aim,origin,dx=aim.screenDx,dy=aim.screenDy){
   const start=aim.nearPlayer?aim.start:origin;
   return {x:start.x+dx,y:start.y+dy};
 }
-function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,remember=false){
-  const p=match.players[aim.player],vector=camera.vector(p,screenDx,screenDy);
-  const dx=vector.x,dy=vector.y,len=Math.hypot(dx,dy),screenLength=Math.hypot(screenDx,screenDy);
-  let power=clamp(screenLength/(Math.min(W,H)*.32),.15,1);
+function pointerAim(aim,moveX=aim.screenDx,moveY=aim.screenDy,remember=false){
+  const p=match.players[aim.player],shown=aimPosition(p),at=camera.project(shown.x,shown.y);
+  // For a short flick, measure from the boots at the start of the gesture.
+  // Starting on the shirt gives the same angle and power. Panning the camera
+  // during a run cannot cancel a reversal or change the direction of a shot.
+  // For direct player and goal hits, use the point currently under the tip.
+  const lineTip=dragTip(aim,at,moveX,moveY);
+  const screenDx=moveX+(aim.start.x-aim.steerFrom.x),screenDy=moveY+(aim.start.y-aim.steerFrom.y);
+  const screenLength=Math.hypot(screenDx,screenDy);
+  const power=clamp(screenLength/(Math.min(W,H)*.32),.15,1),unit=W/canvas.getBoundingClientRect().width;
+  const {x:dx,y:dy}=camera.vector(p,screenDx,screenDy),len=Math.hypot(dx,dy);
   let target={x:p.x+dx,y:p.y+dy},shot=false;
-  const unit=W/canvas.getBoundingClientRect().width,at=camera.project(p.x,p.y);
-  const pointer=aim.start?{x:aim.start.x+screenDx,y:aim.start.y+screenDy}:null;
-  // When steering from empty grass, the end of the line is displaced from
-  // the finger. It needs the same vertical hit area as the visible player.
-  const lineTip=pointer&&!aim.nearPlayer?dragTip(aim,at,screenDx,screenDy):pointer;
   // Store a deliberate goal or teammate hit only at a real input event.
   // Holding still while the camera eases must not turn a top corner into a
   // wide miss, or a lob into a ground pass. Movement immediately re-aims.
   const locked=aim.locked,unchanged=locked&&locked.player===p.id&&locked.possession===match.possessionSerial&&
-    Math.hypot(locked.dx-screenDx,locked.dy-screenDy)<.55*unit;
+    Math.hypot(locked.dx-moveX,locked.dy-moveY)<.55*unit;
   if(remember&&!unchanged)aim.locked=null;
-  const pin=values=>{if(remember)aim.locked={player:p.id,possession:match.possessionSerial,dx:screenDx,dy:screenDy,...values};};
+  const pin=values=>{if(remember)aim.locked={player:p.id,possession:match.possessionSerial,dx:moveX,dy:moveY,...values};};
   const placedShot=placement=>{
     const goal=match.goalX(p.team),d=match.direction(p.team),range=(goal-p.x)*d;
     const target={x:goal+d*20,y:p.y+(placement.y-p.y)*(range+20)/(range+RULES.radius),
@@ -4425,28 +4460,38 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,remember=fal
     return {target,power,shot:false,len,screenLength,loft:locked.lift>0||keys.has('shift')&&!match.setPiece};
   }
   const candidates=match.players.filter(q=>!match.inShootout()&&q.team===p.team&&q.id!==p.id&&distance(q,p)>25).map(q=>{
-    const foot=camera.project(q.x,q.y),head=camera.project(q.x,q.y,26),rx=foot.x-at.x,ry=foot.y-at.y,screenRange=Math.hypot(rx,ry);
-    const proximity=tip=>tip?Math.hypot(tip.x-foot.x,tip.y-clamp(tip.y,head.y,foot.y)):Infinity;
-    const hover=proximity(pointer),alongLine=lineTip===pointer?hover:proximity(lineTip);
+    const shown=aimPosition(q),foot=camera.project(shown.x,shown.y),head=camera.project(shown.x,shown.y,26);
+    const rx=foot.x-at.x,ry=foot.y-at.y,screenRange=Math.hypot(rx,ry);
+    const hover=Math.hypot(lineTip.x-foot.x,lineTip.y-clamp(lineTip.y,head.y,foot.y));
     const alignment=screenLength>0&&screenRange>0?(rx*screenDx+ry*screenDy)/(screenRange*screenLength):-1;
     // A short flick can point at the receiver's chest or head too. Extend
     // the ray only as far as a player in front of it. When the view is
     // head-on, use the actual endpoint instead of magnifying side jitter.
-    const reach=Math.abs(screenDx)>Math.max(10*unit,screenLength*.2)?rx/screenDx:0;
-    const y=at.y+reach*screenDy;
-    const rayTip=reach>1&&reach<=5&&y>=head.y-2*unit&&y<foot.y?{x:foot.x,y}:null;
-    return {q,hover,alongLine,screenRange,hitRadius:Math.max(14*unit,6*foot.scale),endpoint:distance(q,target),alignment,range:distance(q,p),rayTip};
+    const reach=Math.abs(screenDx)>10*unit&&Math.abs(rx)>.2*screenRange?rx/screenDx:0;
+    const rayY=reach>1&&reach<=5?at.y+reach*screenDy:null;
+    const alongBody=rayY!==null&&rayY>=head.y-2*unit&&rayY<=foot.y+2*unit;
+    const hitRadius=Math.max(14*unit,6*foot.scale);
+    // A fresh, precise flick at the feet can pick out a distant teammate.
+    // Keep an elevation adjustment on the same shirt while the line still
+    // crosses it. Dragging past that player or into another lane lets go.
+    // Measure the whole adjustment. A single sideways sample from a touch
+    // screen shouldn't interrupt an otherwise vertical movement.
+    const anchor=locked?.receiverId===q.id&&locked.anchor;
+    const adjusting=anchor&&screenLength<screenRange+hitRadius&&
+      Math.abs(moveX-anchor.x)<Math.min(hitRadius,Math.max(4*unit,.7*Math.abs(moveY-anchor.y)));
+    const atFeet=Math.abs(rx*screenDy-ry*screenDx)<=2.5*unit*screenRange;
+    const priority=adjusting?2:atFeet?1:0;
+    return {q,foot,hover,screenRange,hitRadius,endpoint:distance(q,target),alignment,range:distance(q,p),rayY,alongBody,priority};
   });
   // Absolute sprite hit testing survives camera movement and held-pointer handoffs.
   // A short drag may also point toward a distant teammate without reaching their sprite.
-  const direct=candidates.filter(c=>c.hover<=c.hitRadius&&(aim.nearPlayer||c.alignment>.8)).sort((a,b)=>a.hover-b.hover)[0];
-  const atTip=lineTip!==pointer?candidates.filter(c=>c.alongLine<=c.hitRadius)
-    .sort((a,b)=>a.alongLine-b.alongLine||b.alignment-a.alignment)[0]:null;
+  const direct=candidates.filter(c=>c.hover<=c.hitRadius).sort((a,b)=>a.hover-b.hover||b.alignment-a.alignment)[0];
   const endpoint=candidates.filter(c=>c.endpoint<Math.max(18,len*.12)).sort((a,b)=>a.endpoint-b.endpoint)[0];
-  const directional=screenLength>=32*unit?candidates.filter(c=>(c.range<=240||power>=.7&&c.range<=430)&&(c.alignment>.996||c.rayTip&&c.alignment>.965))
-    .sort((a,b)=>b.alignment-a.alignment||Math.abs(a.range-len)-Math.abs(b.range-len))[0]:null;
-  // The drag vector wins over incidental cursor overlap in a different lane.
-  const explicit=(aim.nearPlayer&&direct)||atTip||endpoint||(direct&&(!directional||direct.alignment>=directional.alignment-.005)?direct:null)||
+  // Break ties between players in the same lane by the length of the line.
+  const directional=screenLength>=32*unit?candidates.filter(c=>(c.range<=240||power>=.7&&c.range<=430)&&(c.alignment>.996||c.alongBody&&c.alignment>.9))
+    .sort((a,b)=>b.priority-a.priority||Math.abs(a.screenRange-screenLength)-Math.abs(b.screenRange-screenLength)||b.alignment-a.alignment)[0]:null;
+  // When steering from the side, the finger may cover a different player.
+  const explicit=direct||endpoint||
     (directional&&screenLength<directional.screenRange+directional.hitRadius?directional:null);
   const receiver=explicit||directional;
   // A deliberate teammate endpoint stays a pass. A goalward ray beyond them
@@ -4457,7 +4502,7 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,remember=fal
     if(forward>3&&range>0&&power>=.35&&match.setPiece!=='Throw-in'){
       // Intersect the screen aiming ray with the projected goal line. The angled camera is
       // not affine, so extending a short unprojected ground vector can bend a wide-angle shot.
-      const at=camera.project(p.x,p.y),cross=y=>{
+      const cross=y=>{
         const q=camera.project(goal,y);return (q.x-at.x)*screenDy-(q.y-at.y)*screenDx;
       };
       let low=FIELD.cy-FIELD.goalHalf-45,high=FIELD.cy+FIELD.goalHalf+45,left=cross(low),right=cross(high);
@@ -4473,17 +4518,24 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,remember=fal
   if(match.inShootout()&&p.id===match.penalties.taker&&(target.x-p.x)*match.direction(p.team)>0){shot=true;target={x:target.x,y:target.y};}
   // At long range, give an explicit teammate aim priority over a shot.
   const scaleGoal=!explicit||Math.abs(match.goalX(p.team)-p.x)<=360;
-  const placement=pointer&&screenLength>=12&&match.setPiece!=='Throw-in'&&!atTip&&!direct?
-    goalFacePlacement(p,lineTip,scaleGoal)||(lineTip!==pointer&&goalFacePlacement(p,pointer,scaleGoal)):null;
+  const placement=screenLength>=12&&match.setPiece!=='Throw-in'&&!direct?goalFacePlacement(p,lineTip,scaleGoal):null;
   if(placement){pin({placement});return placedShot(placement);}
 
   if(!shot&&!match.setPiece&&!Number.isInteger(target.receiverId)){target.space=true;target.receiverId=null;}
   const legacyLoft=!shot&&keys.has('shift')&&!match.setPiece;
-  const inferred=receiver&&receiver!==atTip&&receiver!==direct&&receiver.rayTip;
-  const tip=inferred||(receiver&&receiver===direct&&receiver!==atTip?pointer:lineTip);
-  const lift=legacyLoft?0:lineElevation(p,target,tip,screenDx,screenDy,shot,unit);
+  const lift=legacyLoft||match.setPiece==='Throw-in'||screenLength<12?0:
+    Number.isInteger(target.receiverId)?passElevation(receiver,lineTip,unit):lineElevation(p,at,screenDx,screenDy,shot);
   if(lift>0)target.lift=lift;
-  if(!shot&&explicit&&(explicit===atTip||explicit===direct||inferred&&lift>0))pin({receiverId:target.receiverId,lift});
+  if(!shot&&explicit&&remember){
+    // Preserve the start of a vertical adjustment. While extending a
+    // diagonal flick, average the last two samples so one short final
+    // movement cannot lock onto a nearer shirt along the way.
+    let anchor={x:moveX,y:moveY};
+    if(explicit.priority===2)anchor=locked.anchor;
+    else if(lift>0&&locked?.receiverId===target.receiverId)
+      anchor={x:(moveX+locked.dx)/2,y:(moveY+locked.dy)/2};
+    pin({receiverId:target.receiverId,lift,anchor});
+  }
   return {target:{...target,shot,pass:!shot},power,shot,len,screenLength,loft:legacyLoft||!shot&&lift>0};
 }
 function releaseDrag(event,cancel=false){
@@ -4494,7 +4546,9 @@ function releaseDrag(event,cancel=false){
   // A browser may coalesce the final movement into pointerup. Only movement since
   // the last event can re-arm recovered possession; a stationary release stays inert.
   if(!aim.armed&&Math.hypot(q.x-aim.last.x,q.y-aim.last.y)>=6)aim.armed=true;
-  if(!aim.armed||match?.phase!=='playing')return;
+  // A press high on the shirt can be far from the line's origin. Require
+  // real movement as well as a long enough line before allowing any kick.
+  if(!aim.armed||match?.phase!=='playing'||distance(q,aim.start)<12)return;
   const p=match.players[aim.player],intent=pointerAim(aim,q.x-aim.start.x,q.y-aim.start.y);
   if(intent.screenLength>=12&&intent.len>=5&&match.ball.owner===p.id&&aim.possession===match.possessionSerial){
     match.kick(p,intent.target,intent.power,intent.loft);
@@ -4514,7 +4568,8 @@ function updateDrag(){
     // Keep physical capture and the held running direction, but discard old kick intent.
     // A fresh drag from the last pointer position arms a new kick for this possession.
     drag.player=match.active;drag.possession=match.possessionSerial;
-    drag.start={...drag.last};drag.nearPlayer=onPlayer(match.players[drag.player],drag.last);drag.screenDx=0;drag.screenDy=0;drag.armed=false;drag.locked=null;
+    beginAim(drag,match.players[drag.player],drag.last);
+    drag.screenDx=0;drag.screenDy=0;drag.armed=false;drag.locked=null;
   }
   const v=camera.vector(match.players[drag.player],drag.moveDx,drag.moveDy);
   drag.dx=v.x;drag.dy=v.y;
@@ -5951,7 +6006,7 @@ function goalDragProjection(p){
   const frame=[...posts,camera.project(goal,FIELD.cy-FIELD.goalHalf,44),camera.project(goal,FIELD.cy+FIELD.goalHalf,44)];
   const compact=!camera.portrait&&(match.inShootout()||H/unit<=420),top=(compact?49:85)*unit,bottom=H-(compact?15:35)*unit;
   if(frame.every(q=>q.x>=margin&&q.x<=W-margin&&q.y>=top&&q.y<=bottom))return null;
-  const origin=camera.project(p.x,p.y);
+  const shown=aimPosition(p),origin=camera.project(shown.x,shown.y);
   // Project off-screen shots at a reachable drag distance on the same ray.
   let scale=Math.min(1,115*unit/Math.max(...frame.map(q=>Math.hypot(q.x-origin.x,q.y-origin.y))));
   for(const q of frame){
@@ -6152,7 +6207,7 @@ function render(dt=0){
   }
   if(shot&&match?.phase==='playing'){
     if(!drag&&keys.size>(keys.has('shift')?1:0))shot.steadyRun=true;
-    const intent=drag?.armed&&match.ball.owner===drag.player?pointerAim(drag):null;
+    const intent=drag?.armed&&match.ball.owner===drag.player&&Math.hypot(drag.screenDx,drag.screenDy)>=6?pointerAim(drag):null;
     const aim=intent?.shot?intent.target:match.pendingKick?.shot?match.pendingKick.target:match.flight?.shot?match.flight.target:null;
     const attackingTeam=match.owner?.team??(match.flight?.shot?match.flight.team:null);
     if(attackingTeam!==null){
@@ -6169,7 +6224,10 @@ function render(dt=0){
     if(dt>0&&paintedBackdrop===key)return;
     paintedBackdrop=key;
   }else paintedBackdrop='';
-  if(shot&&match?.phase==='playing')shot=liveRenderSample(shot);
+  if(shot&&match?.phase==='playing'){
+    shot=liveRenderSample(shot);
+    if(renderPair?.match===match)renderPair.painted=shot;
+  }
   else if(shot&&replaying)shot={...shot,ball:replayDribbleBall(match.replayFrames,clamp(match.replayTime/4,0,.999),shot.ball)};
   const presentationGame=paused&&['goal','restart'].includes(presentationPhase)?{...match,phase:presentationPhase}:match;
   shot=goalCelebrationFrame(shot,presentationGame);

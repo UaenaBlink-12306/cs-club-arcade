@@ -2,7 +2,7 @@
 
 [Play in the club arcade](https://cs-club-arcade.vercel.app/soccer-skills/index.html)
 
-## White aiming line, drag elevation and 2026 tournament · 2026-12-14
+## White aiming line, drag elevation and 2026 tournament · 2026-12-18
 
 ### Checks for this version
 
@@ -27,7 +27,15 @@ The game tests load the script in the shipped HTML. In particular, the input tes
 4. Start a fresh Cup and play three fixtures. After each matchday the number of results across the draw should be 24, 48 and 72. Reload after a match and select **Resume Cup**. The opponent, scores and bracket should be unchanged. Check the top eight under **Best thirds** against the 32 highlighted qualifiers under **All groups**.
 5. Check a group draw, a knockout tie, a semifinal loss and elimination. A group draw awards one point, a knockout tie allows extra time, and a semifinal loss leads to the third-place play-off. Eliminated teams can still view all 104 results.
 
-### Additional checks in this release
+### Checking short passes and live movement
+
+- At kick-off, alternate between starting on the ball and on the taker’s shoulder. Both starts should let you point directly at the same midfielder. A tap or small wobble on the shirt should leave the ball stationary.
+- In landscape, stop the line partway toward the supporting midfielder. Lift the tip through the angle to their upper body, move sideways a couple of pixels, then lower it again. The same player should receive the pass at either height. A separate diagonal flick directly toward the deeper defender should reach that defender.
+- Start on open grass near the goal and drag across the net while the white tip points into open grass. The kick should follow the tip. Aim the tip at the bottom and top of the net on the next two attempts for a low and a high shot.
+- On a phone in portrait, point straight down onto a receiver. Check the boots, shirt, head and just above the head. Raising the line across the player should never cut a lob back to a ground ball. Aiming back at the boots should take out the lift.
+- The automated checks also cover a moving receiver between simulation steps, renewed possession, dribbling during a camera pan, and the actual vertical speed at ball contact. Browser checks used real pointer events in headless Chromium, Firefox and WebKit on Linux. Touch input was emulated.
+
+### Earlier checks from 2026-12-14
 
 - The canvas checks compare a stationary kick-off with a held drag at several heights. One white stroke is the only additional drawing. Shots, passes, shootouts, wind-up and ball flight are checked for extra guides and captions.
 - Side-by-side checks against `99765cf` compared 22,047 drag inputs across nine screen sizes and both halves. The target, power and launch velocity matched the previous version for all 9,659 ground kicks and 12,388 lifted kicks.

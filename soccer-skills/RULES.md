@@ -2,14 +2,17 @@
 
 The arcade uses a scaled pitch and simplified football laws. The last rules audit compared it with the 2026/27 IFAB Laws on 2026-11-12. The playable source is `public/soccer-skills/index.html`. Keep `soccer-skills/index.html` identical.
 
-## Drag controls and the 2026 Cup · 2026-12-14
+## Drag controls and the 2026 Cup · 2026-12-18
 
 ### Playing with a single drag
 
-Hold and drag to run. A single straight white line shows your aim. Start on the player to point at a spot on screen, or start on open grass to steer from the side. The tip follows the drag, even when a teammate moves past it. Release once to kick. The line disappears immediately.
+Hold and drag to run. A single straight white line shows your aim. Start on the player’s shirt or boots to point at a spot on screen. At a restart you can also start on the ball. The game measures a short flick from the player’s starting position, so a camera pan won’t turn a run or change the power of a pass.
+
+To keep your hand clear of the action, start on open grass. In this case the line follows the distance and direction you drag. Aim with its tip. Your finger can cross another player or even the goal without changing the kick. Release once to kick. The line disappears immediately.
 
 - **Ground pass.** Point the line at a teammate’s boots.
-- **Chip or lob.** Bring the line up the same teammate’s body. Aim at the chest to chip and the head to clear a marker. Lower it before release to take the height back out. A shorter line also works when the angle to the player’s upper body is distinct. When looking straight along the pass, drag onto the player to set the height precisely.
+- **Chip or lob.** Raise the tip from the boots toward the chest for a chip or the head for a lob. Lower it again before release for a ground pass. A short line works from the side. When looking straight along the pass, drag onto the player to set the height precisely.
+- **Two teammates in line.** Start toward the nearer teammate’s boots and lift to send a high pass to them. To pick the farther player, extend the drag past the first player toward the second player’s boots. A precise flick directly at the far player’s feet can also reach them.
 - **Pass into space.** Angle the line up the screen for more lift. A flatter line stays low. Length controls power. Aim beyond a teammate to put the ball ahead of a run.
 - **Shoot.** Aim across the net to pick a side. Aim low for a drive or near the crossbar for a high shot. Aiming above the bar can miss. A shorter drag also works. In a side view, angle the line above the direction to the centre of goal to lift the ball.
 
