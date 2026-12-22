@@ -2832,7 +2832,7 @@ kbd{font-family:inherit;font-weight:800;background:#fff;border-radius:3px;paddin
           <p id="durationDetail" aria-live="polite"></p>
         </div>
         <h3>How to play</h3>
-        <p><b>Touch or mouse</b> · Tap a teammate to pass. Hold and drag to run, then release to pass or shoot. Aim higher on the net to lift a shot. Passes rise off the boot. Tap Loft or hold Shift for extra height in open play.</p>
+        <p><b>Touch or mouse</b> · Tap a teammate to pass. Hold and drag to run, then release to pass or shoot. The white line follows your drag. Aim at boots for a low pass or at the head for a lob. Angle up in space for more height. Aim higher on the net to lift a shot. Stronger kicks vary more. Tap Loft or hold Shift for extra height in open play.</p>
         <p><b>Keyboard</b> · Move with WASD or arrows. E passes, Space shoots and Tab switches defenders. Hold a direction across the goal to place your shot. Escape pauses.</p>
         <p><b>Precise shots</b> · In Cup or Practice, hold C in open play or at a central direct free kick. Steer across goal with WASD or arrows. Press toward goal to lift the ball or back to keep it low. Release C to shoot.</p>
         <h3>Choose a mode</h3>
@@ -3024,7 +3024,7 @@ kbd{font-family:inherit;font-weight:800;background:#fff;border-radius:3px;paddin
       <p id="pauseLevel" class="hidden"></p>
       <dl id="coreControls" class="core-controls"></dl>
       <details id="advancedControls" class="rules-note"><summary>More aiming &amp; possession help</summary><p id="soloPauseHelp"></p></details>
-      <p id="localPauseHelp" class="hidden"><b>Player 1</b><br>WASD move · F auto-pass · G goal shot · Q switch defender<br><b>Player 2</b><br>Arrows move · K auto-pass · L goal shot · O switch defender<br><br>Auto-pass chooses a teammate. At a corner, press F/K to cross. Longer bars show which runners start farther from their markers. Aim across the goal toward either post, or press away from goal for a short pass. Hold Shift + F/K to loft an open-play pass. During a high delivery, each player can direct a header or clearance with movement + G/L, or use F/K for a headed pass. Aim across the goal to pick a side. Toward goal adds height, away heads down. Lower deliveries use body control. No choice keeps automatic headers.<br><b>Shot placement</b><br>Hold movement across the visible goal mouth + G/L to place a shot; release it for centre.<br>Up/down aims across a vertical goal mouth; left/right across a horizontal one.<br>The strip below the score predicts an unblocked shot. The dotted path appears near goal or when you shoot. Movement still runs your player. The shot locks on key press.<br>Switch defenders while opponents have possession or the ball is loose.<br><br>At kick contact, control moves to the receiver or chasing teammate; the kicker finishes following through.<br>P1/P2 edge arrows locate your controlled players. Scoreboard swatches identify kits.<br>Shared keyboard only · Escape pauses or resumes.</p>
+      <p id="localPauseHelp" class="hidden"><b>Player 1</b><br>WASD move · F auto-pass · G goal shot · Q switch defender<br><b>Player 2</b><br>Arrows move · K auto-pass · L goal shot · O switch defender<br><br>Auto-pass chooses a teammate. At a corner, press F/K to cross. Longer bars show which runners start farther from their markers. Aim across the goal toward either post, or press away from goal for a short pass. Hold Shift + F/K to loft an open-play pass. During a high delivery, each player can direct a header or clearance with movement + G/L, or use F/K for a headed pass. Aim across the goal to pick a side. Toward goal adds height, away heads down. Lower deliveries use body control. No choice keeps automatic headers.<br><b>Shot placement</b><br>Hold movement across the visible goal mouth + G/L to place a shot; release it for centre.<br>Up/down aims across a vertical goal mouth; left/right across a horizontal one.<br>More powerful kicks vary more in direction and height. Movement still runs your player. The shot locks on key press.<br>Switch defenders while opponents have possession or the ball is loose.<br><br>At kick contact, control moves to the receiver or chasing teammate; the kicker finishes following through.<br>P1/P2 edge arrows locate your controlled players. Scoreboard swatches identify kits.<br>Shared keyboard only · Escape pauses or resumes.</p>
       <details id="pauseRules" class="rules-note"><summary>Rules in this game</summary><p>Kick-offs and restarts wait for a kick. Restart spacing, whole-ball exits and second touches are enforced. Offside covers receiving, close active challenges and clear goalkeeper-view obstruction.</p><p>Careless rear/late challenges award free kicks or penalties. Keepers get a visible five-second release countdown before the eight-second limit. Advantage can let a moving attacker continue after a careless rear challenge, or let an existing goal-bound shot finish after late contact. If the expected benefit does not develop promptly, the original foul is awarded. Cards, unrestricted advantage, other foul types and broader offside interference are not simulated. Shootouts use physical kicks and goalkeeper movement; misses, saves and goals come from ball flight.</p></details>
     </div>
   </div>
@@ -3153,7 +3153,7 @@ function gloveApproach(p,b,front,span,dive,vx,vy,step,own,loose=false){
     arrival=.205*handlingEntry(b,end,own,0,1);
     if(arrival<0||arrival>centre)return null;
     const length=Math.hypot(dx+vx*arrival,dy+vy*arrival);
-    if(length<(b.z+arrival*(b.vz-350*arrival)<16?BODY_REACH:3.7))return null;
+    if(length<(b.z+arrival*(b.vz-.5*ballGravity(b)*arrival)<16?BODY_REACH:3.7))return null;
   }
   if(arrival<-.024)return null;
   const dt=Math.max(0,arrival);
@@ -3161,7 +3161,7 @@ function gloveApproach(p,b,front,span,dive,vx,vy,step,own,loose=false){
   // raised for the drop. The contact limit still rises with the dive.
   const top=dive==null?48:diveCeiling(p,Math.min(.30,dive+dt));
   const ceiling=loose?Math.max(48,top):top;
-  const z=Math.max(0,b.z+dt*(b.vz-(b.dip||700)*dt*.5));
+  const z=Math.max(0,b.z+dt*(b.vz-(ballGravity(b))*dt*.5));
   // Leave daylight outside the reach of the gloves. Don't show a
   // jump through the crossbar or a touch on a wide attempt.
   const extra=smoothUnit((gap-span+(b.drivenShot?1.6:1.1))/1.48);
@@ -3174,7 +3174,7 @@ function gloveApproach(p,b,front,span,dive,vx,vy,step,own,loose=false){
   if(dive!=null&&p.diveHeight>34&&dt<.085&&gap<span&&(z>hand||z>top)){
     const end=overhead?centre+half:2*centre-arrival,spanTime=end-dt;
     if(spanTime>0&&end+dive<.30){
-      const last=b.z+end*(b.vz-(b.dip||700)*end*.5);
+      const last=b.z+end*(b.vz-(ballGravity(b))*end*.5);
       const t=z<=top?0:meetRisingGlove(p,0,1,{z},{z:last},dive+end,spanTime);
       if(t>=0){
         // Leave daylight for a flight over the top of the jump.
@@ -3270,7 +3270,9 @@ function isRebound(f){return !!(f?.parry||f?.deflected||f?.woodwork);}
 function isKnockdown(f){return !!f?.header&&!f.shot;}
 function canTrapDrop(f){return !!f?.lofted||isKnockdown(f);}
 // Time to fall to thigh height, or to the peak of a lower hop.
-function timeToThigh({z,vz}){return (vz+Math.sqrt(Math.max(0,vz*vz+1400*(z-16))))/700;}
+function timeToThigh(b){
+  return fallingTime(b.vz,b.z-16,ballGravity(b));
+}
 // Protect the planted foot during a turn, then push the ball out
 // to normal dribbling distance. The live ball and replay share the arc.
 function controlReach(r,turn,t){
@@ -3408,6 +3410,11 @@ function blockSurface(b,impact){
   const t=inside/(Math.sqrt(dot*dot+speed2*inside)-dot);
   return {...impact,dx:dx-x*t,dy:dy-y*t};
 }
+function ballGravity(b){return b.dip||b.gravity||700;}
+// Time to descend to a given level, or to the apex if it is out of reach.
+function fallingTime(rise,above,g=700){
+  return (rise+Math.sqrt(Math.max(0,rise*rise+2*g*above)))/g;
+}
 function crossTime(len){
   return clamp(.6+len*.00095,.71,.95);
 }
@@ -3457,7 +3464,7 @@ function loftToPlayer(p,target,power,loft,restart,shot,drill=false){
     // at the shirt. Each side reads a slightly earlier heading point.
     const time=longKickTime(len);
     const rise=24/time+350*time;
-    const when=z=>(rise+Math.sqrt(Math.max(0,rise*rise-1400*z)))/700;
+    const when=z=>fallingTime(rise,-z);
     const meet=when(31),travel=crossTravel(meet);
     return {speed:len/crossTravel(time),time:meet,travel,lead:travel-crossTravel(when(34)),lift:rise-350*CROSS_STEP};
   }
@@ -3465,21 +3472,57 @@ function loftToPlayer(p,target,power,loft,restart,shot,drill=false){
   // In open play, softer service tends toward chest height, stronger
   // service the forehead. Leave room for a challenge at full power.
   const height=clamp(14+26*power,18,32.5);
-  const rise=185+90*power+350*CROSS_STEP;
-  const time=(rise+Math.sqrt(rise*rise-1400*height))/700;
+  const rise=passLift(len,power,true,target)+350*CROSS_STEP;
+  const time=fallingTime(rise,-height);
   const travel=crossTravel(time);
   // A marker should meet a fast cross where it actually descends into
   // heading range. A fixed lead alone can leave them under a high ball.
-  const first=(rise+Math.sqrt(Math.max(0,rise*rise-1400*35.3)))/700;
+  const first=fallingTime(rise,-35.3);
   const lead=clamp(travel-crossTravel(first),0,.045);
   // A normal pass leaves the front boot, ten units from the player.
   return {speed:(len-10)/travel,time,travel,lead};
 }
-// A driven pass lifts from the boot too. Keep a short ball below the
-// chest, raise longer passes and keep Loft higher at the same power.
-// The ordinary gravity, interception and bounce rules handle the rest.
-function passLift(length,power){
-  return clamp(80+.41*length,90,185+40*power);
+// Key the samples by strike, independently of tactics, keeper decisions and
+// render rate. Adding two uniforms favours small errors in either direction.
+function kickVariation(seed,id,power){
+  let state=(seed^Math.imul(id,0x9e3779b9))>>>0;
+  const sample=()=>{
+    // Mix adjacent kick numbers and seeds before sampling each axis.
+    let n=state=(state+0x6d2b79f5)>>>0;
+    n=Math.imul(n^(n>>>15),n|1);
+    n^=n+Math.imul(n^(n>>>7),n|61);
+    return ((n^(n>>>14))>>>0)/4294967296;
+  };
+  const strength=.1+.9*power*power;
+  return {yaw:(sample()+sample()-1)*strength*2.1*Math.PI/180,rise:(sample()+sample()-1)*strength};
+}
+const LOFT_ELEVATION=.6;
+// Interpolate the launch velocity between a drive and a full chip.
+// The runner and the free ball use the same intended arrival time.
+function passLift(length,power,loft,target){
+  const low=clamp(80+.41*length,90,185+40*power);
+  const high=185+90*power;
+  return low+(high-low)*(target.elevation??(loft?1:0));
+}
+// Add lift and a matching dip. At time t the extra height is
+// 350 * gain * t * (arrival - t), zero at the intended meeting.
+// The stepped pass integrator applies gravity after moving each tick.
+function shapeKick(ball,target,gain,timing=0){
+  if(target.yaw){
+    const {vx,vy}=ball,c=Math.cos(target.yaw),s=Math.sin(target.yaw);
+    ball.vx=c*vx-s*vy;ball.vy=s*vx+c*vy;
+  }
+  let lift=ball.vz;
+  if(timing>0){
+    // Preserve the time a cross first drops into heading range. For a
+    // soft chip below head height, meet on the descent, after the peak.
+    const rise=ball.vz+350*CROSS_STEP,peak=rise*rise/1400;
+    const arrival=fallingTime(rise,-Math.min(36,.85*peak));
+    lift+=timing*(350*(arrival-CROSS_STEP)-lift);
+  }
+  ball.gravity=700*(1+gain);
+  ball.vz+=gain*lift;
+  return ball;
 }
 // An inswinging corner clears the near upright before bending in.
 // Aim at the selected whole-ball point. The horizontal tangent
@@ -3508,7 +3551,9 @@ function advanceInswing(b,dt){
 }
 function kickBallState(p,target,power,loft,restart,shot,drop=loftToPlayer(p,target,power,loft,restart,shot)){
   const dx=target.x-p.x,dy=target.y-p.y,len=Math.hypot(dx,dy),throwing=restart?.type==='Throw-in';
-  if(!shot&&loft&&(restart?.corner||restart?.freeKick?.service)&&Number.isInteger(target.lane))return cornerBall(p,target,len);
+  const gain=.08+.09*power+.07*(target.rise||0);
+  if(!shot&&loft&&(restart?.corner||restart?.freeKick?.service)&&Number.isInteger(target.lane))
+    return shapeKick(cornerBall(p,target,len),target,gain*.35,1);
   let speed=shot&&!throwing?370+180*power:clamp(len*1.3,95,470)*.86*(.75+.5*power);
   // On a short throw the ball should drop near the receiver instead
   // of hanging over the closest defender until the final bounce.
@@ -3521,62 +3566,61 @@ function kickBallState(p,target,power,loft,restart,shot,drop=loftToPlayer(p,targ
   // off the longer drives so a settling touch stays within reach.
   if(!throwing&&!shot&&!loft)speed*=1-.06*clamp(len/200,0,1);
   const penalty=restart?.type==='Penalty Kick',placed=shot&&Number.isFinite(target.goalZ);
-  // Keep a quick shot low enough for a standing block. From the spot
-  // there is less time to climb, so give the kick a little more lift.
-  const lift=throwing?85+60*power:loft&&!penalty?(drop?.lift??185+90*power):
-    !shot?passLift(len,power):penalty?120+14*power:106+20*power;
+  const drive=penalty?120+14*power:106+20*power;
+  const lift=throwing?85+60*power:!shot?drop?.lift??passLift(len,power,loft,target):
+    loft&&!penalty?185+90*power:drive+(target.elevation||0)*(60+46*power);
   const state={owner:null,x:restart?restart.x:p.x+dx/len*10,y:restart?restart.y:p.y+dy/len*10,z:throwing?30:0,
     vx:dx/len*speed,vy:dy/len*speed,vz:lift,lastTouch:p.team,lock:shot?0:.04};
-  if(placed&&!throwing){
-    const height=clamp(target.goalZ,1e-8,110);
-    if(!lowFinish(state,height)){
-      const rise=placedShotLift(state,height);
-      if(rise){state.vz=rise;state.placedShot=true;}
-    }
-  }
+  if(throwing)return state;
+  if(placed&&placeFlight(state,clamp(target.goalZ,1e-8,110),gain))return state;
+  // Long drives already fly near chip height. Taper the extra spin
+  // smoothly so lift increases all the way up to a deliberate lob.
+  const arc=shot&&!loft?1:1-.65*smoothUnit((lift-125)/65);
+  // Ease into the heading timing as the tip travels up the shirt.
+  // Switching to it all at once would lower the peak at the loft threshold.
+  const timing=drop?1:!shot&&!restart&&!p.keeper&&target.elevation&&namedReceiver(p,target)
+    ?smoothUnit(target.elevation/LOFT_ELEVATION):0;
+  shapeKick(state,target,gain*arc,timing);
   if(shot&&loft&&!placed&&restart?.type==='Corner Kick')inswingCorner(state,speed);
-  if(shot&&!placed&&!throwing&&!loft&&!penalty)state.drivenShot=true;
+  if(shot&&!placed&&!loft&&!penalty)state.drivenShot=true;
   return state;
 }
-// Give a low finish some topspin so it can leave the grass visibly
-// and dip to the selected point. Set the launch once, at the boot.
-function lowFinish(b,height){
-  if(height>19)return false;
-  // Limit the adjustment to the bottom of the net and short flights.
-  const end={x:b.x+b.vx*.5,y:b.y+b.vy*.5,z:0};
+// Solve the 3D flight through the point selected on the goal face.
+// Air drag sets the crossing time. A low finish needs enough topspin
+// to rise visibly even if that point is right on the grass. Using
+// one continuous bend keeps raising the tip from lowering the shot.
+function placeFlight(b,height,gain){
+  const travel=-Math.expm1(-4*AIR_DRAG)/AIR_DRAG;
+  const end={x:b.x+b.vx*travel,y:b.y+b.vy*travel,z:0};
   const line=firstBallBoundary(b,end);
-  if(!line?.t||line.axis!=='x')return false;
-  const time=airTime(AIR_DRAG*line.t*.5);
-  // At the midpoint the rise is a quarter of the bend. Soften
-  // the lift over very short distances, with a limit of eight.
-  const bend=Math.max(350*time*time,32*Math.tanh(52*time*time)-height);
+  if(!line?.t)return false;
+  const time=airTime(AIR_DRAG*line.t*travel);
+  // z(t) = vz*t - dip*t²/2. Raise both vz and dip to keep z(time)
+  // fixed. Limit the close-range rise to ten units at the midpoint.
+  const bend=Math.max(350*time*time*(1+gain),32*(1+gain)*Math.tanh(52*time*time)-height);
   b.dip=2*bend/(time*time);
   b.vz=Math.min(1500,(height+bend)/time);
+  // Only a point-blank finish can reach the speed cap. Ease off
+  // the extra spin before giving up any of the selected height.
+  if(b.vz===1500)b.dip=Math.max(700,2*(b.vz*time-height)/(time*time));
+  if(height>19||time>.5)b.placedShot=true;
   return true;
-}
-// Solve the launch once. As for a dipping finish, horizontal drag
-// determines the time to the line. A high drive has ordinary gravity.
-function placedShotLift(initial,height){
-  const travel=-Math.expm1(-4*AIR_DRAG)/AIR_DRAG;
-  const end={x:initial.x+initial.vx*travel,y:initial.y+initial.vy*travel,z:0};
-  const line=firstBallBoundary(initial,end);
-  if(!line?.t)return 0;
-  const time=airTime(AIR_DRAG*line.t*travel);
-  return Math.min(1500,height/time+350*time);
 }
 // Integrate a quick drive to the instant it touches the turf. Both
 // the preview and a swept contact can also land between two updates.
 function advanceDrive(b,dt,old){
   const rolling=b.z===0&&b.vz===0,drag=rolling?.75:DRIVE_DRAG;
-  const lands=!rolling&&b.z+dt*(b.vz-350*dt)<=0;
-  const time=lands?Math.min(dt,(b.vz+Math.sqrt(b.vz*b.vz+1400*b.z))/700):dt;
-  old.air=-Math.expm1(-drag*time);old.drag=drag;old.vz=b.vz;old.dip=rolling?0:700;
+  const gravity=b.gravity||700;
+  const lands=!rolling&&b.z+dt*(b.vz-.5*gravity*dt)<=0;
+  const time=lands?Math.min(dt,(b.vz+Math.sqrt(b.vz*b.vz+2*gravity*b.z))/gravity):dt;
+  old.air=-Math.expm1(-drag*time);old.drag=drag;old.vz=b.vz;old.dip=rolling?0:gravity;
   old.travel=old.air/drag;
   b.x+=b.vx*old.travel;b.y+=b.vy*old.travel;
   b.vx*=1-old.air;b.vy*=1-old.air;
   if(rolling)return old;
-  b.z=lands?0:b.z+time*(b.vz-350*time);b.vz-=700*time;
+  b.z=lands?0:b.z+time*(b.vz-.5*gravity*time);b.vz-=gravity*time;
   if(lands){
+    delete b.gravity;
     b.vz=b.vz< -100?-b.vz*.22:0;b.vx*=.94;b.vy*=.94;
     if(time<dt-1e-12){
       // Distance before the bounce as a fraction of the whole step.
@@ -3595,7 +3639,7 @@ function advanceFreeBall(b,dt){
   if(b.dip||b.placedShot){
     // Sample the same arc at any frame rate. Keep the pre-impact
     // velocity for a line crossing or a defender between samples.
-    old.air=-Math.expm1(-AIR_DRAG*dt);old.vz=b.vz;old.dip=b.dip||700;
+    old.air=-Math.expm1(-AIR_DRAG*dt);old.vz=b.vz;old.dip=ballGravity(b);
     b.x+=b.vx*old.air/AIR_DRAG;b.y+=b.vy*old.air/AIR_DRAG;
     b.z=Math.max(0,b.z+dt*(b.vz-old.dip*dt*.5));b.vz-=old.dip*dt;
     if(b.z>0){b.vx*=1-old.air;b.vy*=1-old.air;return old;}
@@ -3604,7 +3648,8 @@ function advanceFreeBall(b,dt){
     if(b.curve)advanceInswing(b,dt);
     else{b.x+=b.vx*dt;b.y+=b.vy*dt;}
     b.z=Math.max(0,b.z+b.vz*dt);
-    if(b.z>0||b.vz>0)b.vz-=700*dt;
+    if(b.z>0||b.vz>0)b.vz-=(b.gravity||700)*dt;
+    if(!b.z&&b.gravity)delete b.gravity;
   }
   if(b.z===0&&b.vz<0){b.vz=Math.abs(b.vz)>100?-b.vz*.22:0;b.vx*=.94;b.vy*=.94;}
   const drag=Math.exp(-(b.z===0?.75:AIR_DRAG)*dt);b.vx*=drag;b.vy*=drag;
@@ -3640,6 +3685,7 @@ function ballSpeed(b){
 function clearShotSpin(b){
   if(b.curve){delete b.curve;delete b.curveLeft;}
   if(b.drivenShot)delete b.drivenShot;
+  if(b.gravity)delete b.gravity;
   if(b.dip)delete b.dip;
   if(b.placedShot)delete b.placedShot;
 }
@@ -3728,7 +3774,7 @@ function advancePitchBall(b,dt){
   if(old.x>left&&old.x<right&&b.x>left&&b.x<right)return old;
   const frame=goalFrameContact(old,b,dt);
   if(!frame)return old;
-  const hit={x:old.x,y:old.y,z:old.z,vx,vy,vz,dip:old.drag?0:old.dip,drivenShot:!!old.drag};
+  const hit={x:old.x,y:old.y,z:old.z,vx,vy,vz,dip:old.drag?0:old.dip,gravity:old.drag?old.dip:0,drivenShot:!!old.drag};
   const {nx,ny,nz,t}=frame,scale=RULES.heightScale;
   const time=flightTime(old,t,dt);
   frame.time=time;
@@ -3844,6 +3890,7 @@ class SoccerMatch {
     this.level=mode==='cup'?validCupLevel(level):'standard';
     this.opposition=CUP_LEVELS[this.level];
     this.home=home;this.away=away;this.mode=mode;this.seed=seed;this.passSeed=(seed^0x553281c7)>>>0;
+    this.kickSeed=seed;
     this.kickoffOutlets=[{},{}];this.score=[0,0];this.minute=0;this.period=1;this.elapsed=0;this.phase='playing';
     this.active=9;this.activeAway=20;this.players=[];this.history=[];this.replayFrames=[];this.replayTime=0;
     this.recordAt=0;this.event='Kick off';this.feedbackSerial=0;this.restarts=0;this.tackles=0;this.fouls=[0,0];this.lastFoul=null;this.advantage=null;this.penaltyRun=null;this.shots=[0,0];this.passes=[0,0];this.saves=[0,0];this.interceptions=[0,0];
@@ -5456,7 +5503,7 @@ class SoccerMatch {
       // front. Aim halfway from the leading edge to the body line.
       const front=Math.max(0,time-2.5/Math.abs(b.vx));
       const t=b.placedShot?airTime(AIR_DRAG*front):time*(1+.09*time);
-      const height=b.z+b.vz*t-350*t*t;
+      const gravity=ballGravity(b),height=b.z+b.vz*t-.5*gravity*t*t;
       let side=ty-p.y;
       if((height>34||b.drivenShot)&&!flight.header){
         // Measure the stretch from the plant foot. On a low drive,
@@ -5494,7 +5541,7 @@ class SoccerMatch {
         // pose estimate only. The actual impact decides the save.
         if(height>34){
           const horizontal=Math.hypot(b.vx,b.vy)*Math.exp(-AIR_DRAG*t);
-          const pace=Math.hypot(horizontal,(b.vz-700*t)*RULES.heightScale);
+          const pace=Math.hypot(horizontal,(b.vz-gravity*t)*RULES.heightScale);
           p.upperHand=smoothUnit((pace-(flight.brace?450:300))/26);
         }else p.upperHand=0;
         if(flight.brace||p.diveBrace)p.diveBrace=flight.brace||0;
@@ -5967,10 +6014,10 @@ class SoccerMatch {
   // segment from the peak to the last possible forehead contact.
   drivenHeaders(f){
     // Height is updated before velocity on the 120 Hz aerial clock.
-    const b=this.ball,v=b.vz+350*CROSS_STEP,fall=v*v+1400*(b.z-27);
+    const b=this.ball,g=ballGravity(b),v=b.vz+.5*g*CROSS_STEP,fall=v*v+2*g*(b.z-27);
     if(fall<0)return;
-    const teams=[false,false],last=(v+Math.sqrt(fall))/700;
-    const first=Math.max(0,b.vz/700-CROSS_STEP);
+    const teams=[false,false],last=(v+Math.sqrt(fall))/g;
+    const first=Math.max(0,b.vz/g-CROSS_STEP);
     const start=-Math.expm1(-AIR_DRAG*first)/AIR_DRAG;
     const end=-Math.expm1(-AIR_DRAG*last)/AIR_DRAG;
     // Interpolate the running allowance between the two points.
@@ -6005,8 +6052,8 @@ class SoccerMatch {
     }
     // A marginal drive may only briefly clear the forehead. Let
     // the player aim on the way up, never after the ball drops.
-    const rise=b.vz+(f.driven?.high&&checkDrive&&b.vz>0?350*CROSS_STEP:0);
-    return b.z+Math.max(0,rise)**2/1400>=27?f:null;
+    const g=ballGravity(b),rise=b.vz+(f.driven?.high&&checkDrive&&b.vz>0?.5*g*CROSS_STEP:0);
+    return b.z+Math.max(0,rise)**2/(2*g)>=27?f:null;
   }
   planHeader(team,kind,offset=0,height=17,held=null){
     const source=this.headingSource(team);
@@ -6462,11 +6509,20 @@ class SoccerMatch {
     p.speed=dt>0?step/dt:0;
     if(len>tolerance){p.x+=dx/len*step;p.y+=dy/len*step;p.angle=Math.atan2(dy,dx);const amplitude=gaitAmplitude(p.speed);if(amplitude>1e-6)p.stride+=step*.095/amplitude;}
   }
+  strikeTarget(target,power,id){
+    if(this.restartGuard?.type==='Throw-in')return target;
+    const {yaw,rise}=kickVariation(this.kickSeed,id,power);
+    // Vary the launch pitch alone on precisely placed balls. Even a
+    // small change in bearing at a corner can send it out of play.
+    const precise=target.placed||Number.isFinite(target.goalZ)||Number.isInteger(target.lane)||this.restartGuard?.corner||
+      forwardRestart(this.restartGuard,target)||this.mode==='drill'&&!this.rondo;
+    return {...target,yaw:precise?0:Number.isInteger(target.receiverId)?yaw*.35:yaw,rise};
+  }
   kick(p,target,power=.65,loft=false){
     if(this.phase!=='playing'||!p||!target||this.ball.owner!==p.id||this.pendingKick)return false;
     if(this.inShootout()){
       if(this.penalties.stage!=='aim'||p.id!==this.penalties.taker)return false;
-      target={x:target.x,y:target.y,shot:true,...(Number.isFinite(target.goalZ)?{goalZ:target.goalZ}:{})};loft=false;
+      target={x:target.x,y:target.y,shot:true,elevation:target.elevation,...(Number.isFinite(target.goalZ)?{goalZ:target.goalZ}:{})};loft=false;
     }
     const service=this.restartGuard?.corner||this.restartGuard?.freeKick?.service;
     if(service&&!target.shot){
@@ -6482,6 +6538,8 @@ class SoccerMatch {
     const shot=!target.pass&&!(Number.isInteger(target.id)&&target.team===p.team)&&(target.shot===true||Math.abs(target.x-this.goalX(p.team))<90&&Math.abs(target.y-FIELD.cy)<110);
     const duration=shot?SHOT_WINDUP:PASS_WINDUP;
     this.pendingKick={id:this.strikeSequence=(this.strikeSequence||0)+1,possession:this.possessionSerial,player:p.id,shot,target:{x:target.x,y:target.y,shot:target.shot===true,...(shot&&Number.isFinite(target.goalZ)?{goalZ:target.goalZ}:{}),receiverId:Number.isInteger(target.receiverId)?target.receiverId:Number.isInteger(target.id)&&target.team===p.team?target.id:null,pass:target.pass===true||(Number.isInteger(target.id)&&target.team===p.team)},power:clamp(power,.15,1),loft,remaining:duration,duration,started:this.elapsed,fromGait:p.gaitSpeed??p.speed,fromBallAngle:Math.atan2(this.ball.y-p.y,this.ball.x-p.x),fromBallRadius:distance(p,this.ball),fromAngle:p.visualAngle??p.angle};
+    if(shot&&target.placed)this.pendingKick.target.placed=true;
+    if(Number.isFinite(target.elevation))this.pendingKick.target.elevation=clamp(target.elevation,0,1);
     // During a kick the ball turns with the boot and nearby defenders
     // can follow it. Hold the angle the keeper saw before that motion.
     if(this.mode==='cup'&&this.level==='expert'&&!p.keeper&&!this.setPiece&&!this.penaltyRun&&!this.inShootout())
@@ -6507,6 +6565,7 @@ class SoccerMatch {
   previewKick(p,target,power=.65,loft=false,dt=1/60){
     const shot=!target.pass&&!(Number.isInteger(target.id)&&target.team===p.team)&&(target.shot===true||Math.abs(target.x-this.goalX(p.team))<90&&Math.abs(target.y-FIELD.cy)<110);
     power=clamp(power,.15,1);
+    target=this.strikeTarget(target,power,this.pendingKick?.id??(this.strikeSequence||0)+1);
     const drop=loftToPlayer(p,target,power,loft,this.restartGuard,shot,this.mode==='drill');
     if(drop||shot&&this.restartGuard?.freeKick?.wall.length)dt=Math.min(dt,CROSS_STEP);
     // The first sample after wind-up is only part of a tick, even
@@ -6522,8 +6581,9 @@ class SoccerMatch {
   }
   releaseKick(action){
     const p=this.players[action.player],receiver=Number.isInteger(action.target.receiverId)?this.players[action.target.receiverId]:null;
-    const target=receiver&&receiver.team===p?.team?{...action.target,x:receiver.x,y:receiver.y}:action.target,power=action.power,loft=action.loft;
+    const aim=receiver&&receiver.team===p?.team?{...action.target,x:receiver.x,y:receiver.y}:action.target,power=action.power,loft=action.loft;
     if(this.phase!=='playing'||!p||this.ball.owner!==p.id||action.possession!==this.possessionSerial)return false;
+    const target=action.header?aim:this.strikeTarget(aim,power,action.id);
     const dx=target.x-p.x,dy=target.y-p.y,len=Math.hypot(dx,dy);
     if(len<5)return false;
     const shot=!target.pass&&!(Number.isInteger(target.id)&&target.team===p.team)&&(target.shot===true||Math.abs(target.x-this.goalX(p.team))<90&&Math.abs(target.y-FIELD.cy)<110);
@@ -6689,7 +6749,7 @@ class SoccerMatch {
     const f=this.flight,b=this.ball;
     if(p.contest||f.driven&&(f.driven.firm||f.team===p.team))return false;
     const speed=this.interceptionSpeed(p.team),t=passReachTime(b,p,speed,onPitch?BODY_REACH:10);
-    if(t>.4||b.z+t*(b.vz-350*t)>=16)return false;
+    if(t>.4||b.z+t*(b.vz-.5*ballGravity(b)*t)>=16)return false;
     const x=b.x+b.vx*t,y=b.y+b.vy*t;
     // Leave a stride to keep it in. A human can still try a closer save.
     if(onPitch&&Math.min(x-FIELD.left,FIELD.right-x,y-FIELD.top,FIELD.bottom-y)<BODY_REACH)return false;
@@ -7893,7 +7953,7 @@ class SoccerMatch {
           if((p.keeper||impact?.driven||this.flight?.shot&&p.wallAt==null)&&t<1){
             // At a swept hit the remainder of this tick can include a
             // bounce. Sample drag and gravity up to first touch only.
-            const hit={x:old.x,y:old.y,z:old.z,vx:vx0,vy:vy0,vz:vz0,dip:old.drag?0:old.dip,drivenShot:!!old.drag};
+            const hit={x:old.x,y:old.y,z:old.z,vx:vx0,vy:vy0,vz:vz0,dip:old.drag?0:old.dip,gravity:old.drag?old.dip:0,drivenShot:!!old.drag};
             if(t>0)advanceFreeBall(hit,flightTime(old,t,dt));
             b.vx=hit.vx;b.vy=hit.vy;b.vz=hit.vz;
           }
@@ -8173,10 +8233,10 @@ class SoccerMatch {
     // Estimate each pose once per delivery. Only the normal ball
     // sweep can award contact or choose who wins this challenge.
     const f=this.flight,drop=f.drop,b=this.ball;
-    const left=drop.at-this.elapsed,rise=b.vz+350*CROSS_STEP;
+    const left=drop.at-this.elapsed,g=ballGravity(b),rise=b.vz+.5*g*CROSS_STEP;
     // Aim to meet the descending ball as it enters forehead range.
     // A slower ball reaches that range further ahead of its drop.
-    const first=(rise+Math.sqrt(Math.max(0,rise*rise+1400*(b.z-35.3))))/700;
+    const first=fallingTime(rise,b.z-35.3,g);
     const pace=Math.hypot(b.vx,b.vy)*Math.exp(-.18*left);
     for(const p of [this.players[f.receiverId],this.nearest(1-f.team,drop.front)]){
       if(!p||p.keeper||p.cooldown>0)continue;
@@ -8190,7 +8250,7 @@ class SoccerMatch {
         const x=p.x+Math.cos(angle)*reach,y=p.y+Math.sin(angle)*reach;
         if(Math.hypot(b.x+b.vx*travel-x,b.y+b.vy*travel-y)<14)time=first;
       }
-      const z=b.z+rise*time-350*time*time;
+      const z=b.z+rise*time-.5*g*time*time;
       const travel=crossTravel(time),spot={x:b.x+b.vx*travel,y:b.y+b.vy*travel};
       if(distance(p,spot)>time*115+15)continue;
       const height=clamp(z*RULES.heightScale+.1-headLevel(p),0,4);
@@ -8235,7 +8295,7 @@ class SoccerMatch {
     const speed2=b.vx*b.vx+b.vy*b.vy;if(speed2<1)return 0;
     const time=((p.x-b.x)*b.vx+(p.y-b.y)*b.vy)/speed2;
     if(time<0||time>.14)return 0;
-    const gap=Math.hypot(b.x+b.vx*time-p.x,b.y+b.vy*time-p.y),height=b.z+b.vz*time-350*time*time;
+    const gap=Math.hypot(b.x+b.vx*time-p.x,b.y+b.vy*time-p.y),height=b.z+b.vz*time-.5*ballGravity(b)*time*time;
     return gap<5&&height>=26&&height<36?(1-time/.14)*.85:0;
   }
   prepareGloves(p,dt,start){
@@ -8360,7 +8420,7 @@ class SoccerMatch {
     const across=clamp(side,-reach+.1,reach-.1);
     const front=Math.sqrt(reach*reach-across*across);
     const time=Math.max(0,along-(shot?front:reach))/Math.max(60,pace-velocity);
-    const z=Math.max(0,b.z+time*(b.vz-350*time));
+    const z=Math.max(0,b.z+time*(b.vz-.5*ballGravity(b)*time));
     const weight=(1-smoothUnit(time/.13))*(1-smoothUnit((z-16)/8))*(1-smoothUnit((Math.abs(side)-reach)/8));
     if(shot){
       if(!weight)return null;
@@ -8690,8 +8750,8 @@ class CornerDrill extends SoccerMatch{
     const [seed,side,period,task]=CORNER_SETS[this.set][this.index];
     // Treat every attempt as a fresh restart, including the time base
     // used by supporting runs. No earlier shot can move a later marker.
-    this.task=task;this.period=period;this.elapsed=0;
-    this.seed=seed;this.passSeed=(seed^0x553281c7)>>>0;
+    this.task=task;this.period=period;this.elapsed=0;this.strikeSequence=0;
+    this.seed=seed;this.kickSeed=seed;this.passSeed=(seed^0x553281c7)>>>0;
     this.minute=(period-1)*45;
     this.kickoff(0);
     this.stopForRestart({type:'Corner Kick',team:0,x:this.goalX(0),y:FIELD.cy+side*230});
@@ -8929,10 +8989,11 @@ class RondoDrill extends SoccerMatch{
     const likely=side===1||side===3?side:((this.losses%2)?1:3);
     return (slot+likely)%4;
   }
-  passTo(slot,loft=false){
+  passTo(slot,loft=false,elevation=0){
     if(!this.available||!Number.isInteger(slot)||!this.runners[slot]||slot===this.slot)return false;
     const p=this.owner,q=this.runners[slot];
-    if(!super.kick(p,q,.65,loft))return false;
+    const target=elevation>0?{x:q.x,y:q.y,pass:true,receiverId:q.id,elevation}:q;
+    if(!super.kick(p,target,.65,loft))return false;
     this.delivery={from:this.slot,to:slot,loft,star:this.star};
     this.stage='windup';return true;
   }
@@ -9488,7 +9549,7 @@ function setPreference(key,value){
   if(!saved)return; // Leave malformed or inaccessible entries untouched.
   try{window.localStorage?.setItem(SETTINGS_KEY,JSON.stringify({...saved,[key]:value}));}catch{/* Session-only settings. */}
 }
-let lastRadarRect=null,radarSlot=null,lastPassMarker=null;
+let lastRadarRect=null,radarSlot=null;
 function setMap(value){
   setPreference('map',value);
   $('#mapToggle').checked=$('#settingsMap').checked=value;
@@ -9769,7 +9830,7 @@ function updateControlHint(){
   }
   if(match?.penalties&&view!=='full'){
     const defending=match.penalties.turn===1;
-    const instructions=defending?'Shootout: move your goalkeeper along the goal line with a held drag or WASD / arrow keys. The opponent shoots after a short preparation.':'Shootout: hold and drag toward the goal, then release to shoot. WASD / arrow keys adjust aim across the goal; Space or E shoots. Drag the pointer onto the goal face: bottom for low, top for high, across the mouth for placement. The curved line predicts actual ball flight. Placed-shot power adjusts to distance. No scrolling or extra click is needed. Aim outside the frame to miss; check the forecast before releasing. Keyboard shots keep their existing defaults. A new player takes each kick. Escape pauses.';
+    const instructions=defending?'Shootout: move your goalkeeper along the goal line with a held drag or WASD / arrow keys. The opponent shoots after a short preparation.':'Shootout: hold and drag toward the goal, then release to shoot. WASD / arrow keys adjust aim across the goal; Space or E shoots. Drag the pointer onto the goal face: bottom for low, top for high, across the mouth for placement. The white line follows your drag. Placed-shot power adjusts to distance. Stronger kicks can stray farther from your aim. Keyboard shots keep their existing defaults. A new player takes each kick. Escape pauses.';
     const edgeHelp=' A YOU edge arrow points to your off-screen player. Scoreboard swatches identify team kits.';
     updateCanvasInstructions('Soccer pitch — penalty shootout',instructions+edgeHelp);
     setText('#hint',defending?'SHOOTOUT · Drag / arrows: move keeper · Escape: pause':'SHOOTOUT · Drag + release: shoot · Arrows: aim · Space: shoot');
@@ -9777,7 +9838,7 @@ function updateControlHint(){
   }
   if(mode==='local'){
     updateCanvasInstructions('Soccer pitch — local two-player match',
-      'Shared keyboard. Player 1: WASD moves, F auto-selects a teammate and passes, G shoots, Q switches defender. Player 2: arrow keys move, K auto-selects a teammate and passes, L shoots, O switches defender. For shot placement, hold the direction across the visible goal mouth, then press G or L: up/down for a vertical goal mouth, left/right for a horizontal one. The preview names the selected screen side. Release lateral movement for the existing centre shot; opposing keys cancel. Movement still runs your player. The shot locks when G or L is pressed. Switch while opponents have possession or the ball is loose. At kick contact, your control moves to the receiver or chasing teammate while the kicker follows through. Movement follows the screen. At kick-off and other restarts, use your pass or shoot key to put the stationary ball into play. Escape pauses. The outlined arrow marks your controlled player; the filled ground ring marks possession. Edge arrows labeled P1/P2 point to off-screen controlled players. Pointer controls are unavailable in local two-player mode. Hold Shift with F or K for a lofted open-play pass. From the wing this looks for a runner in the box. At a free kick the pass key plays short. Add Shift to cross from wide or go long from deep. Hold a direction across the pitch to pick a side. At a corner, press F or K to cross. During a high pass use movement with G or L to direct a header or clearance, or F or K for a headed pass. Across goal picks a side, toward goal adds height and away heads down. For an automatic midfield header, keep moving to guide the ball down along your run.');
+      'Shared keyboard. Player 1: WASD moves, F auto-selects a teammate and passes, G shoots, Q switches defender. Player 2: arrow keys move, K auto-selects a teammate and passes, L shoots, O switches defender. For shot placement, hold the direction across the visible goal mouth, then press G or L: up/down for a vertical goal mouth, left/right for a horizontal one. Release lateral movement for the existing centre shot; opposing keys cancel. Movement still runs your player. The shot locks when G or L is pressed. Switch while opponents have possession or the ball is loose. At kick contact, your control moves to the receiver or chasing teammate while the kicker follows through. Movement follows the screen. At kick-off and other restarts, use your pass or shoot key to put the stationary ball into play. Escape pauses. The outlined arrow marks your controlled player; the filled ground ring marks possession. Edge arrows labeled P1/P2 point to off-screen controlled players. Pointer controls are unavailable in local two-player mode. Hold Shift with F or K for a lofted open-play pass. From the wing this looks for a runner in the box. At a free kick the pass key plays short. Add Shift to cross from wide or go long from deep. Hold a direction across the pitch to pick a side. At a corner, press F or K to cross. During a high pass use movement with G or L to direct a header or clearance, or F or K for a headed pass. Across goal picks a side, toward goal adds height and away heads down. For an automatic midfield header, keep moving to guide the ball down along your run.');
     setText('#hint','P1: WASD · F pass · G shoot · Q switch | P2: Arrows · K pass · L shoot · O switch');
     return;
   }
@@ -9785,7 +9846,7 @@ function updateControlHint(){
     'Assisted mode. In open play near goal, Space alone aims away from the keeper. At distance and on restarts it aims at the centre. A direction across the goal overrides assistance.':
     'Space alone shoots toward goal centre.';
   updateCanvasInstructions(mode==='practice'?'Soccer pitch — untimed practice':'Soccer pitch — single-player cup',
-    'Tap a teammate to pass at kick-off, at a free kick or in open play. Lime arrows point to a suggested teammate. Tap either arrow or the player. At a free kick E plays short. On a central direct kick, hold C to aim, press towards goal to lift and release C to shoot. For a wide free kick, tap the net to aim a header before you cross. Tap a runner or use Shift + E to cross from wide or go long from deep. Hold a direction across the pitch to pick a side. You can also aim and release to kick the stationary ball into play. During play: Hold and drag to run; drag farther for more power, then release to kick. Near goal, aim toward a corner of the net to shoot; the SHOT/PASS power preview shows your action. Drag the pointer onto the visible goal face: bottom for a low shot, top for a high shot, and across the mouth for placement. The curved line shows actual predicted flight. Placed-shot power adjusts to distance; ordinary passes still use drag distance. No scrolling, modifier or extra click is needed. Aiming above or outside the frame can miss. For a placed keyboard shot, hold a direction across the goal and press Space. Use up or down in landscape and left or right in portrait. Get closer for a wider finish. Movement keys still move you. For precise placement with an outfield player in open play, hold C. Your player stops but play continues. Use WASD or arrows across goal to aim. Toward goal raises the shot and away lowers it. Let go of a direction to keep that setting. Release C to shoot, or press E to pass instead. An amber warning means little clearance or a miss. '+neutralHelp+' If the net is off-screen, drag onto the small GOAL AIM frame; its bottom/top also chooses low/high; green marks a clear goal-mouth direction; amber warns of a wide, high or tight-margin path. The dashed shot forecast and goal-plane marker show height and whole-ball clearance if no player blocks it. After possession changes, keep holding to run and drag afresh to aim a new kick. WASD or arrow keys move. E auto-selects a teammate and passes. From the wing, Shift + E looks for a runner in the box. At a corner, choose Near, Centre, Far or Short with the buttons or 1–4. Longer bars show which runners start farther from their markers. E crosses into the middle. Aim across the goal toward either post, or hold away from goal for a short pass. Tap a numbered shirt or drag to a runner and release. Space shoots on key press. These keyboard shortcuts do not use pointer aim. Hold Shift with E or a pointer pass release to loft an open-play pass. Every kick rises. Shorter passes stay lower. On touch screens, tap Loft before an open-play pass. To follow a moving teammate, drag to their shirt and tap Loft with a second finger. Slide away to change your aim. Tap Loft again to cancel. With Loft on or Shift held, tap the net to aim a header, then cross to a teammate. On the wing, look for a runner with space. Tap a shirt to cross with power set by distance. You can change your aim during the flight. The dashed arc shows the first bounce if unchallenged. At a corner, set Header to a post, Centre or Lay off before crossing. You can tap the visible net to aim. During a high pass, use the buttons or hold a direction across goal and press Space to head the ball, or E to lay it off. Aim toward goal for a higher header or away for a lower one. A defender can direct a clearance the same way. Only reachable, descending balls can be headed. For an automatic midfield header, keep moving to guide the ball down along your run. Tab switches defender while opponents have possession or the ball is loose. Before your kick-off, Tab focuses Pause. At kick contact, control moves to the receiver or chasing teammate while the kicker follows through. Escape pauses. The outlined arrow marks your controlled player; the filled ground ring marks possession. A YOU edge arrow points to your off-screen player. Scoreboard swatches identify team kits.');
+    'Tap a teammate to pass at kick-off, at a free kick or in open play. At a free kick E plays short. On a central direct kick, hold C to aim, press towards goal to lift and release C to shoot. For a wide free kick, tap the net to aim a header before you cross. Tap a runner or use Shift + E to cross from wide or go long from deep. Hold a direction across the pitch to pick a side. You can also aim and release to kick the stationary ball into play. Hold and drag to run. The white line follows your drag. Drag farther for more power and release to kick. Stronger kicks vary more in direction and height. Aim at the boots for a lower pass or raise the line toward the head for a lob. Angle up in open space for more lift. Aim on the visible goal face, low at the bottom or high near the crossbar. Placed-shot power adjusts to distance. Aiming above or outside the frame can miss. For a placed keyboard shot, hold a direction across the goal and press Space. Use up or down in landscape and left or right in portrait. Get closer for a wider finish. Movement keys still move you. For precise placement with an outfield player in open play, hold C. Your player stops but play continues. Use WASD or arrows across goal to aim. Toward goal raises the shot and away lowers it. Let go of a direction to keep that setting. Release C to shoot, or press E to pass instead. '+neutralHelp+' After possession changes, keep holding to run and drag afresh to aim a new kick. WASD or arrow keys move. E auto-selects a teammate and passes. From the wing, Shift + E looks for a runner in the box. At a corner, choose Near, Centre, Far or Short with the buttons or 1–4. Longer bars show which runners start farther from their markers. E crosses into the middle. Aim across the goal toward either post, or hold away from goal for a short pass. Tap a numbered shirt or drag to a runner and release. Space shoots on key press. These keyboard shortcuts do not use pointer aim. Hold Shift with E or a pointer pass release to loft an open-play pass. Every kick rises. Shorter passes stay lower. On touch screens, tap Loft before an open-play pass. To follow a moving teammate, drag to their shirt and tap Loft with a second finger. Slide away to change your aim. Tap Loft again to cancel. With Loft on or Shift held, tap the net to aim a header, then cross to a teammate. On the wing, look for a runner with space. Tap a shirt to cross with power set by distance. You can change your aim during the flight. At a corner, set Header to a post, Centre or Lay off before crossing. You can tap the visible net to aim. During a high pass, use the buttons or hold a direction across goal and press Space to head the ball, or E to lay it off. Aim toward goal for a higher header or away for a lower one. A defender can direct a clearance the same way. Only reachable, descending balls can be headed. For an automatic midfield header, keep moving to guide the ball down along your run. Tab switches defender while opponents have possession or the ball is loose. Before your kick-off, Tab focuses Pause. At kick contact, control moves to the receiver or chasing teammate while the kicker follows through. Escape pauses. The outlined arrow marks your controlled player; the filled ground ring marks possession. A YOU edge arrow points to your off-screen player. Scoreboard swatches identify team kits.');
   touchControls=touchControls||!!window.matchMedia?.('(pointer: coarse)').matches||!!window.navigator?.maxTouchPoints;
   setText('#hint',touchControls?'Hold + drag to run · Release to pass or shoot · Tap a teammate to pass':'Hold + drag to run · Release to kick · WASD / arrows · Space: shoot · E: pass');
 }
@@ -10055,7 +10116,7 @@ function show(id){
   $('#hud').setAttribute('aria-hidden',String(!liveHUD));
   $('#hint').classList.toggle('hidden',id!=='match');
   $('#attackDirection').classList.toggle('hidden',id==='replay'||id==='goal');
-  if(id!=='match'){lastRadarRect=radarSlot=null;lastPassMarker=null;cancelDrag();keys.clear();}
+  if(id!=='match'){lastRadarRect=radarSlot=null;cancelDrag();keys.clear();}
   if(id!=='match'){syncCornerChoices();syncHeadingUI();}
   syncLoftControl();
   if(id!=='match'){$('#kickoffCue').classList.add('hidden');$('#kickoffCue').textContent='';$('#shootoutInfo').classList.add('hidden');$('#controlledLocation').textContent='';}
@@ -10389,15 +10450,16 @@ function updatePauseControls(){
     ['Medals',medalGuide(finishGoals)+'A perfect run earns 600.']
   ]:shoot?[['Aim your kick','Drag toward goal or use arrows / WASD'],['Shoot','Release the drag · Space / E<br>Drag onto the goal: bottom = low, top = high'],['Move your keeper','Hold a drag along the goal · Arrows / WASD'],['Pause / resume','Escape']]:
     [['Move','Drag · WASD/arrows'],
-    ['Pass','Tap a teammate or drag and release<br>E: auto-select a teammate and pass'+(touchControls?'<br>Tap Loft for height':'<br>Shift adds loft')],
+    ['Pass','Tap a teammate or press E<br>Boots for low, head for high'+(touchControls?'<br>Tap Loft for height':'<br>Shift adds loft')],
+    ['Aim','Angle up for height. Longer drags trade accuracy for power.'],
     ['Shoot','Drag onto goal: bottom = low, top = high<br>Placed shot power adjusts to distance<br>'+
       (level==='assisted'?'Space: avoid the keeper up close':'Space: shoot toward goal centre')+
       '<br>'+(camera.portrait?'Left/right':'Up/down')+' + Space'],
     ['Precise shot',(match?.restartGuard?.freeKick?.style==='shoot'?'Hold C to aim.<br>':'Hold C in open play.<br>')+(camera.portrait?'←→':'↑↓')+
       ' to aim · '+liftArrow()+' to lift<br>Release C to shoot.'],
     ['Switch defender','Tab: switch while defending or chasing a loose ball'],
-    ['Header',(touchControls?'Tap Loft':'Hold Shift')+', tap net, then cross.<br>Lime arrows: open runner'],
-    ['Receiver','At ball contact, control moves to the receiver or chasing teammate.'],
+    ['Header',(touchControls?'Tap Loft':'Hold Shift')+', tap net, then cross.'],
+    ['Receiver','Control switches at ball contact.'],
     ['Offscreen','YOU arrow'],
     ['Pause / resume','Escape']];
   $('#coreControls').innerHTML=rows.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>').join('');
@@ -10475,9 +10537,10 @@ let headingUI=null;
 function headerDrop(k){
   if(!k.chip)return k.drop;
   const p=match.players[k.player],r=match.restartGuard;
-  const flight=loftToPlayer(p,k.target,k.power,true,r,false);
+  const target=match.strikeTarget(k.target,k.power,k.id);
+  const flight=loftToPlayer(p,target,k.power,true,r,false);
   if(!flight)return null;
-  const b=kickBallState(p,k.target,k.power,true,r,false,flight);
+  const b=kickBallState(p,target,k.power,true,r,false,flight);
   return {x:b.x+b.vx*flight.travel,y:b.y+b.vy*flight.travel};
 }
 function headingInfo(){
@@ -10679,6 +10742,7 @@ function stationaryRestartCue(){
   const type=match.setPiece,team=match.owner.team;
   if(mode!=='local'&&team!==0)return '';
   if(!['Kick-off','Direct Free Kick','Indirect Free Kick','Corner Kick','Throw-in','Goal Kick','Penalty Kick'].includes(type))return '';
+  if(drag?.armed&&Math.hypot(drag.screenDx,drag.screenDy)>=12)return '';
   if(match.pendingKick)return type==='Kick-off'?'Kicking off…':type.toUpperCase()+' · '+(type==='Throw-in'?'Throwing…':'Taking kick…');
   const title=match.lastPlay?.kind==='ready'?
     (type==='Corner Kick'?'LAST CORNER':'LAST FREE KICK')+' · '+lastPlaySeconds()+'s · ':type.toUpperCase()+' · ';
@@ -10705,11 +10769,11 @@ function stationaryRestartCue(){
     }
     if(match.restartGuard.freeKick.service){
       const aim=match.restartGuard.heading?.[0]?'Header aimed':'Tap the net to aim a header';
-      const cross=touchControls?'Tap a runner to cross · Tap arrows to play short':
+      const cross=touchControls?'Tap a runner to cross · Tap a teammate to play short':
         'Tap a runner or Shift + E to cross · E short / Space '+(indirect?'kick':'shoot');
       return title+aim+' · '+cross+(indirect?' · Another touch needed':'');
     }
-    if(touchControls&&match.restartGuard.freeKick.build)return title+'Tap a forward to go long · Tap the arrow to play short'+
+    if(touchControls&&match.restartGuard.freeKick.build)return title+'Tap a forward to go long · Tap a teammate to play short'+
       (indirect?' · Another touch needed':'');
     return title+'Tap a teammate or drag and release'+(touchControls?'':' · E short / Space '+(indirect?'kick':'shoot'))+
       (match.restartGuard.freeKick.build?' · Shift + E long':
@@ -10718,7 +10782,7 @@ function stationaryRestartCue(){
   }
   if(type==='Throw-in')return title+'Aim into the pitch + release · E throw';
   if(type==='Penalty Kick')return title+'Aim toward goal + release · Space shoot';
-  if(type==='Kick-off')return title+'Tap a teammate to pass\nHold + drag and release'+(touchControls?'':' · E pass / Space kick');
+  if(type==='Kick-off')return title+'Hold + drag to aim, then release';
   return title+'Hold + drag, then release · E pass / Space '+(type==='Direct Free Kick'?'shoot':'kick')+(type==='Indirect Free Kick'?' · Another touch needed':'');
 }
 function updateContextCues(){
@@ -11696,8 +11760,8 @@ function rondoKeyTarget(auto=false){
   if(!auto)return -1;
   return match.impact?.hit?match.impact.from:(match.slot+3)%4;
 }
-function playRondoPass(slot,loft=loftRequested()){
-  if(match.passTo(slot,loft)){
+function playRondoPass(slot,loft=loftRequested(),elevation=0){
+  if(match.passTo(slot,loft||elevation>=LOFT_ELEVATION,elevation)){
     clearLoft();syncDrill();queueFrame();
   }
 }
@@ -11737,14 +11801,6 @@ function passTapAt(point,event){
     }else if(d>=dist)continue;
     closest=p;dist=d;
   }
-  // The centre of a shirt wins. A painted short-pass arrow also
-  // takes priority over the extra touch padding around a nearby player.
-  const mark=lastPassMarker;
-  const arrow=mark?.short&&dist>2*unit&&Math.abs(y-mark.cy)<=7&&
-    Math.abs(Math.abs(x-(mark.left+mark.right)/2)-mark.short)<=7;
-  if((!closest||arrow)&&mark&&mark.owner===match.owner&&mark.possession===match.possessionSerial&&
-    (match.setPiece==='Kick-off'||match.restartGuard?.freeKick||canAimNextHeader())&&x>=mark.left&&x<=mark.right&&
-    y>=mark.top&&y<=mark.bottom&&!headSpotAt(point,event))closest=match.players[mark.id];
   if(!closest||closest.team!==0||distance(closest,match.owner)<=25)return;
   const covers=r=>r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
   if(covers(lastRadarRect)||controlEdgeObstacles().some(covers))return;
@@ -11830,9 +11886,8 @@ canvas.addEventListener('pointermove',event=>{
   updateDrag();
   if(!match?.rondo&&drag?.armed&&drag.pointerType!=='mouse'&&match?.ball.owner===drag.player&&
     !match.setPiece&&!match.pendingKick&&!match.penalties){
-    // Remember a deliberate touch on a teammate, not an automatic
-    // directional suggestion. A release can arrive one or two frames
-    // after the moving player has left the original finger position.
+    // Remember a deliberate touch on a teammate. A release can arrive
+    // one or two frames after they move away from the finger.
     pointerAim(drag,drag.screenDx,drag.screenDy,true);
   }
 });
@@ -11853,11 +11908,10 @@ function goalFacePlacement(p,pointer,allowGuide=true,shooting=false,aim=drag,len
   }
   roots.sort((a,b)=>Math.abs(a.y-FIELD.cy)-Math.abs(b.y-FIELD.cy));
   if(roots.length)return roots[0];
-  // The existing off-screen goal guide is the same projected face at a common
-  // scale, so it can carry elevation as well as direction with the same drag.
+  // When the posts are off screen, scale the same projection into reach.
+  // Only its coordinates are used. There is no second goal drawn on screen.
   if(allowGuide){
-    // Far from goal the guide only appears for a goalward shot. Its
-    // invisible frame must not turn an aimed pass into a placed shot.
+    // At long range require a goalward stroke before testing this area.
     const guide=goalAimWindow(p,shooting,aim);
     if(guide){
       if(guide.lift)return guidePlacement(guide,pointer);
@@ -11867,6 +11921,41 @@ function goalFacePlacement(p,pointer,allowGuide=true,shooting=false,aim=drag,len
   }
   return null;
 }
+// A drag starting on the player points at a screen position. Starting
+// beside the action works like a stick with its origin at the boots.
+function dragTip(aim,at,dx=aim.screenDx,dy=aim.screenDy){
+  const start=aim.nearPlayer&&aim.start?aim.start:at;
+  return {x:start.x+dx,y:start.y+dy};
+}
+// The pitch projection supplies the horizontal bearing. Use the remaining
+// upward angle for elevation, with a dead band for a nearly flat gesture.
+// On a shirt, height above the boots is independent of the player's lane.
+function dragElevation(at,tip,receiver,goal,unit){
+  const dx=tip.x-at.x,dy=tip.y-at.y,len=Math.hypot(dx,dy);
+  if(len<1)return 0;
+  if(receiver){
+    const {foot,hitRadius}=receiver;
+    let above=foot.y-tip.y;
+    if(Math.abs(tip.x-foot.x)>hitRadius||above>26*foot.scale+hitRadius){
+      // A short directional flick points along the ray, not at the
+      // grass between the players. Avoid division on a head-on view.
+      if(Math.abs(dx)<.25*len)return 0;
+      above=foot.y-at.y-dy*(foot.x-at.x)/dx;
+    }
+    return smoothUnit((above-Math.max(4*unit,4*foot.scale))/Math.max(15*unit,19*foot.scale));
+  }
+  if(goal){
+    const gx=goal.x-at.x,gy=goal.y-at.y;
+    // Signed sine of the angle above the level shot to the goal centre.
+    // With the goal straight ahead in portrait, vertical movement also
+    // supplies power. The net itself is the precise height control.
+    const gap=Math.hypot(gx,gy);
+    if(!gap||Math.abs(gx)<.2*gap)return 0;
+    const sine=Math.sign(gx)*(gy*dx-gx*dy)/(gap*len);
+    return smoothUnit((sine-.035)/.32);
+  }
+  return smoothUnit((-dy/len-.1)/.8);
+}
 function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,pick=false){
   const p=match.players[aim.player],vector=camera.vector(p,screenDx,screenDy);
   const dx=vector.x,dy=vector.y,len=Math.hypot(dx,dy),screenLength=Math.hypot(screenDx,screenDy);
@@ -11874,6 +11963,7 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,pick=false){
   let target={x:p.x+dx,y:p.y+dy},shot=false;
   const unit=W/canvas.getBoundingClientRect().width,at=camera.project(p.x,p.y);
   const pointer=aim.start?{x:aim.start.x+screenDx,y:aim.start.y+screenDy}:null;
+  const tip=dragTip(aim,at,screenDx,screenDy);
   if(pointer&&aim.corner&&aim.corner===match.restartGuard?.corner&&screenLength>0){
     const route=cornerPick(pointer,true);
     if(route>=0){
@@ -11887,7 +11977,7 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,pick=false){
     const foot=camera.project(q.x,q.y),head=camera.project(q.x,q.y,26),rx=foot.x-at.x,ry=foot.y-at.y,screenRange=Math.hypot(rx,ry);
     const hover=pointer?Math.hypot(pointer.x-foot.x,pointer.y-clamp(pointer.y,Math.min(head.y,foot.y),Math.max(head.y,foot.y))):Infinity;
     const alignment=screenLength>0&&screenRange>0?(rx*screenDx+ry*screenDy)/(screenRange*screenLength):-1;
-    return {q,hover,screenRange,hitRadius:Math.max(14*unit,6*foot.scale),endpoint:distance(q,target),alignment,range:distance(q,p)};
+    return {q,foot,hover,screenRange,hitRadius:Math.max(14*unit,6*foot.scale),endpoint:distance(q,target),alignment,range:distance(q,p)};
   });
   // Absolute sprite hit testing survives camera movement and held-pointer handoffs.
   // A short drag may also point toward a distant teammate without reaching their sprite.
@@ -11913,7 +12003,8 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,pick=false){
   if(pick){
     if(confirmed&&retained)return;
     if(direct&&direct===receiver&&screenLength>=12&&len>=5){
-      aim.touchReceiver={id:direct.q.id,x:pointer.x,y:pointer.y,possession:match.possessionSerial,until:match.elapsed+.65};
+      aim.touchReceiver={id:direct.q.id,x:pointer.x,y:pointer.y,possession:match.possessionSerial,until:match.elapsed+.65,
+        elevation:dragElevation(at,tip,direct,null,unit)};
     }else if(!retained)aim.touchReceiver=null;
     return;
   }
@@ -11949,7 +12040,17 @@ function pointerAim(aim,screenDx=aim.screenDx,screenDy=aim.screenDy,pick=false){
   // receivers and an off-target attempt still counts as a shot.
   if(mode==='drill'&&!shot&&dx*match.direction(0)>1)shot=true;
   if(!shot&&!match.setPiece&&!Number.isInteger(target.receiverId)){target.space=true;target.receiverId=null;}
-  return {target:{...target,shot,pass:!shot},power,shot,len,screenLength,loft:!shot&&loftRequested()};
+  let loft=!shot&&loftRequested();
+  if(!loft&&!placement&&screenLength>=12&&match.setPiece!=='Throw-in'){
+    const shirt=Number.isInteger(target.receiverId)?receiver:null;
+    const goal=shot?camera.project(match.goalX(p.team),FIELD.cy):null;
+    const elevation=retained&&shirt?choice.elevation:dragElevation(at,tip,shirt,goal,unit);
+    if(elevation>0){
+      target.elevation=elevation;
+      if(!shot&&elevation>=LOFT_ELEVATION)loft=true;
+    }
+  }
+  return {target:{...target,shot,pass:!shot},power,shot,len,screenLength,loft};
 }
 function releaseDrag(event,cancel=false){
   if(!drag||event.pointerId!==drag.id)return;
@@ -11982,7 +12083,19 @@ function releaseDrag(event,cancel=false){
   }
   if(match?.cornerDrill)return;
   if(match?.rondo){
-    if(match.available&&aim.possession===match.possessionSerial)playRondoPass(rondoPointer(aim,q));
+    if(!match.available||aim.possession!==match.possessionSerial)return;
+    const slot=rondoPointer(aim,q),receiver=match.runners[slot],loft=loftRequested();
+    if(!receiver)return;
+    // A tap still passes immediately. A drag can choose the height on
+    // the shirt, just as in open play. The drill fixes the pass power.
+    let elevation=0;
+    const unit=W/camera.cssWidth;
+    if(!loft&&distance(aim.start,q)>=13*unit){
+      const at=camera.project(match.owner.x,match.owner.y),foot=camera.project(receiver.x,receiver.y);
+      const tip=dragTip(aim,at,q.x-aim.start.x,q.y-aim.start.y);
+      elevation=dragElevation(at,tip,{foot,hitRadius:Math.max(14*unit,6*foot.scale)},null,unit);
+    }
+    playRondoPass(slot,loft,elevation);
     return;
   }
   // A browser may coalesce the final movement into pointerup. Only movement since
@@ -12056,7 +12169,7 @@ function keyboardPlacement(team,{dx,dy},offset,assist=0){
     const placedY=FIELD.cy+side*reach,range=Math.max(1,(goal-p.x)*d+RULES.radius);
     // Placement is where the whole ball crosses, not its centre on the goal line.
     // The distinction is visible from corners and other very tight angles.
-    target.y=placedY+(placedY-p.y)*(20-RULES.radius)/range;target.shot=true;
+    target.y=placedY+(placedY-p.y)*(20-RULES.radius)/range;target.shot=true;target.placed=true;
   }
   return {target,label,side};
 }
@@ -12123,26 +12236,14 @@ function liftArrow(){
   if(camera.portrait)return match?.direction(0)<0?'↑':'↓';
   return match?.direction(0)<0?'←':'→';
 }
-function placementLevel(c,fallback){
-  const height=c?c.z*RULES.heightScale+RULES.radius:fallback;
-  return height<17?'LOW':height<31?'MID':'HIGH';
+function placedPoint(){
+  const {side,lift}=placedAim;
+  return {y:FIELD.cy+aimTravel(side),height:lift<0?14+1.25*lift:14+aimTravel(lift)*25/48};
 }
 function placedIntent(){
-  const {side,lift}=placedAim;
-  const width=aimTravel(side);
-  const height=lift<0?14+1.25*lift:14+aimTravel(lift)*25/48;
-  const z=(height-RULES.radius)/RULES.heightScale;
-  const shot=goalFaceShot(match.owner,FIELD.cy+width,z);
-  if(!shot)return null;
-  const direction=!side?'•':camera.portrait?(side<0?'→':'←'):(side<0?'↑':'↓');
-  const intent={target:{...shot.target,shot:true},power:shot.power,loft:false,shot:true,placed:true};
-  // A point-blank shot might reach the net before it can climb to the
-  // selected height. Name the first contact shown by the marker.
-  const preview=localPreviewForecast(intent);
-  const level=placementLevel(preview.woodwork||preview.crossing,height);
-  const hint=(camera.portrait?'←→':'↑↓')+' AIM · '+liftArrow()+' LIFT';
-  intent.controlLabel=side||lift?direction+' · '+level:hint;
-  return intent;
+  const {y,height}=placedPoint();
+  const shot=goalFaceShot(match.owner,y,(height-RULES.radius)/RULES.heightScale);
+  return shot&&{target:{...shot.target,shot:true},power:shot.power,loft:false,shot:true,placed:true};
 }
 function releasePlacedShot(event){
   if(!placingShot())return;
@@ -12150,7 +12251,6 @@ function releasePlacedShot(event){
   placedAim=null;
   if(!intent||event.altKey||event.ctrlKey||event.metaKey||r.width!==aim.width||r.height!==aim.height||
     event.target?.tagName==='BUTTON'||event.target?.tagName==='A')return;
-  if(!aim.side&&!aim.lift)intent.controlLabel='• · LOW';
   shootWithKeyboard(match.owner,intent);syncLoftControl();
 }
 
@@ -12189,11 +12289,6 @@ function localShotPreview(){
   const k=match.pendingKick;
   if(k)return k.shot?{target:k.target,power:k.power,loft:k.loft,shot:true,controlLabel:'P'+(match.owner.team+1)+' · SHOT LOCKED'}:null;
   return localShotIntent(match.owner.team);
-}
-// Keep the placement and precise outcome in the score strip at any range.
-// A path across the pitch only helps when attacking or committing to a shot.
-function localShotInRange(){
-  return !!match?.pendingKick?.shot||!!match?.owner&&Math.abs(match.goalX(match.owner.team)-match.owner.x)<=300;
 }
 function cornerPass(team){
   const free=match.restartGuard?.freeKick,plan=match.restartGuard?.corner||free;
@@ -12585,7 +12680,7 @@ function discardDrillBackground(){
   drillBackground=null;
 }
 // Keep the outer few device pixels from the fully composed frame. Clipping
-// a dotted line at a new edge would change its antialiasing at that edge.
+// the line at a new edge would change its antialiasing there.
 function copyDrillBorder(surface,source,dx,dy,{w,h,pad}){
   surface.save();surface.beginPath();
   surface.rect(0,0,w,h);surface.rect(pad,pad,w-2*pad,h-2*pad);surface.clip('evenodd');
@@ -12604,14 +12699,14 @@ function paintHeldAim(){
     return false;
   }
   if(tile.stamp!==stamp){tile.stamp=stamp;tile.trimmed=false;return false;}
-  if(!tile.layer||drag&&!tile.forecast)return false;
+  if(!tile.layer)return false;
   const {x,y,w,h,kx,ky,layer,painter}=tile;
   if(!tile.trimmed){
     copyDrillBorder(painter,canvas,-x,-y,tile);tile.trimmed=true;
   }
   ctx.save();ctx.beginPath();ctx.rect(x/kx,y/ky,w/kx,h/ky);ctx.clip();
   ctx.drawImage(layer,x/kx,y/ky,w/kx,h/ky);
-  drawFinishingTarget();drawFinishingAim(tile.forecast);drawPitchLight();
+  drawFinishingTarget();drawPitchLight();drawPlayerAim(match.taker);
   ctx.restore();
   ctx.save();ctx.resetTransform();ctx.translate(x,y);
   copyDrillBorder(ctx,layer,0,0,tile);
@@ -12674,31 +12769,18 @@ function drawFinishingTarget(){
   }
   ctx.restore();
 }
-function drawFinishingAim(forecast){
+function drawFinishingResult(){
   const hit=match.impact;
-  if(!hit&&(!forecast||!match.owner))return;
-  const c=hit?hit.crossing||hit.woodwork:forecast.woodwork||forecast.crossing;
-  const unit=W/camera.cssWidth,ink=hit?(hit.hit?'#48ffe2':'#ffbe85'):forecast.onTarget?'#fff':'#ffbd8b';
+  if(!hit)return;
+  const c=hit.crossing||hit.woodwork;
+  const unit=W/camera.cssWidth,ink=hit.hit?'#48ffe2':'#ffbe85';
   ctx.save();
-  if(!hit){
-    ctx.beginPath();ctx.setLineDash([5*unit,5*unit]);
-    for(const [i,p] of forecast.points.entries()){
-      const q=camera.project(p.x,p.y,p.z*RULES.heightScale+RULES.radius);
-      if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);
-    }
-    ctx.lineWidth=3*unit;ctx.strokeStyle='#062637aa';ctx.stroke();
-    ctx.lineWidth=1.6*unit;ctx.strokeStyle=ink;ctx.stroke();ctx.setLineDash([]);
-  }
   if(c){
     const q=camera.project(c.x,c.y,c.z*RULES.heightScale+RULES.radius);
     const r=Math.max(7*unit,RULES.radius*q.scale+3*unit);
     ctx.beginPath();ctx.arc(q.x,q.y,r,0,Math.PI*2);
     ctx.lineWidth=5*unit;ctx.strokeStyle='#041e35';ctx.stroke();
     ctx.lineWidth=2.4*unit;ctx.strokeStyle=ink;ctx.stroke();
-    if(!hit){
-      ctx.fillStyle='#051b34';ctx.beginPath();ctx.arc(q.x,q.y,3*unit,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle=ink;ctx.beginPath();ctx.arc(q.x,q.y,1.6*unit,0,Math.PI*2);ctx.fill();
-    }
   }
   ctx.restore();
 }
@@ -14384,7 +14466,7 @@ function ballTrail(b,at,r){
   if(b.owner!==null)return;
   const {vx=0,vy=0,vz=0}=b.trail||b,speed=Math.hypot(vx,vy);
   if(speed<=180)return;
-  const gravity=b.trail?0:b.dip||700;
+  const gravity=b.trail?0:ballGravity(b);
   // A header, parry or new kick starts another flight. Do not
   // extend the new streak through the point of contact.
   const start=match?.flight?.started;
@@ -14497,11 +14579,10 @@ function radarLayout(shot,blocks){
   if(space>=height+2*pad)return place(middle-height/2);
   return null;
 }
-function radar(shot,intent,blocks){
+function radar(shot,blocks){
   if(!preferences.map||view!=='match'||match?.phase!=='playing'||match.penalties||match.freeKickDrill||
     match.setPiece==='Penalty Kick'||match.pendingKick?.shot||match.flight?.shot)return null;
-  // Local play has a permanent shot readout, including at midfield.
-  if(intent?.shot&&(mode!=='local'||localShotInRange()))return null;
+  if(drag?.armed||placedAim)return null;
   const box=radarLayout(shot,blocks);
   if(!box)return null;
   radarSlot={w:W/box.unit,h:H/box.unit,y:box.y};
@@ -14534,14 +14615,7 @@ function radar(shot,intent,blocks){
     const p=from(camera.unproject(sx,sy));if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);
   }
   ctx.closePath();ctx.fill();
-  const target=intent?.shot?null:(intent?.target||match.flight?.target);
-  const recipient=target&&shot.players.find(p=>p.id===(target.receiverId??match.flight?.receiverId));
   const ball=from(shot.ball),radius=Math.max(2,Math.min(width,height)/29);
-  if(target){
-    const end=from(recipient||target);
-    ctx.strokeStyle='#e0ff9b';ctx.lineWidth=1.4;line(ball,end);
-    circle(end,radius+3.2);ctx.stroke();
-  }
   for(const p of shot.players){
     const q=from(p),marker=CONTROL_MARKERS[p.team];
     ctx.fillStyle=marker.color;ctx.strokeStyle='#071d2c';ctx.lineWidth=.9;
@@ -14839,8 +14913,7 @@ function placeAimPanel(anchor,width,above,below,preferred=[],reserved=[]){
   return best;
 }
 
-// A single projection serves both drag hit testing and the visible guide.
-// Resolving a pointer never needs to search for room for a caption.
+// Scale the off-screen goal for input and explicit keyboard aim only.
 function goalAimWindow(p,includeDistant=false,aim=drag){
   if(cornerView()&&cornerFrame?.restart===match.restart)return null;
   // The free-kick camera already fits both posts and the bar below the
@@ -14864,7 +14937,7 @@ function goalAimWindow(p,includeDistant=false,aim=drag){
   const origin=camera.project(p.x,p.y);
   if(holding){
     // If the drag goes beyond the miniature toward the real goal, keep
-    // its dotted guides in front of the runner as the player advances.
+    // the input projection in front of the runner as the player advances.
     const past=Math.hypot(aim.last.x-aim.guideOrigin.x,aim.last.y-aim.guideOrigin.y)-aim.guideReach;
     const weight=(1-aimFollow(aim))*(aim.mini?1:1-poseEase((past/unit-12)/55));
     origin.x+=(aim.guideOrigin.x-origin.x)*weight;
@@ -14983,7 +15056,7 @@ function guidePlacement(guide,pointer){
   if(Math.abs(side)>FIELD.goalHalf+10||height< -5||height>RULES.crossbar+8)return null;
   return {y:FIELD.cy+side,z:height<=RULES.radius+.01?0:(height-RULES.radius)/RULES.heightScale,height};
 }
-function goalAimDiagram(p,intent,prediction,includeDistant=false){
+function goalAimGuide(p,intent=null,prediction=null,includeDistant=false){
   const geometry=goalAimWindow(p,intent?.shot||includeDistant);
   if(!geometry)return null;
   const {origin,scale,unit}=geometry;
@@ -14996,87 +15069,11 @@ function goalAimDiagram(p,intent,prediction,includeDistant=false){
     const c=prediction.woodwork||prediction.crossing;aimLabel=prediction.label;wide=aimLabel==='WIDE';warning=!prediction.onTarget||prediction.marginal;
     if(c)aim=guidePoint(geometry,c.x,c.y,c.z*RULES.heightScale+RULES.radius);
   }
-  // A wide or high forecast may put the target outside the small net.
-  // Protect both before laying out any text, including the guide's own label.
-  const pad=8*unit;
-  const bounds={left:Math.min(a.x,b.x,topA.x,topB.x)-pad,right:Math.max(a.x,b.x,topA.x,topB.x)+pad,
-    top:Math.min(a.y,b.y,topA.y,topB.y)-pad,bottom:Math.max(a.y,b.y,topA.y,topB.y)+pad,hard:true};
-  const reserved=[bounds];
-  if(aim)reserved.push({left:aim.x-pad,right:aim.x+pad,top:aim.y-pad,bottom:aim.y+pad,hard:true});
-  // Shorten the dotted rays as the runner catches up with the guide.
-  const runner=drag?.guideOrigin&&holdingGoalView(drag)?camera.project(p.x,p.y):null;
-  return {runner,origin,a,b,topA,topB,aim,wide,warning,aimLabel,unit,scale,reserved};
-}
-// Position the caption after the shot path, even if the miniature was
-// already painted on the grass behind the ball.
-function goalAimGuide(p,intent=null,prediction=null,includeDistant=false,
-  diagram=goalAimDiagram(p,intent,prediction,includeDistant)){
-  if(!diagram)return null;
-  const {a,b,unit,reserved,wide,aimLabel}=diagram,bounds=reserved[0];
-  const labelWidth=(wide||aimLabel==='HIGH'||aimLabel.startsWith('IN OFF ')?119:86)*unit;
-  const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-  // The precision strip already names this shot and its warning. Leave the
-  // little goal clear instead of squeezing a second caption onto the runner.
-  const title=intent?.placed?null:placeAimPanel({x:mx,y:bounds.top-8*unit},labelWidth,13*unit,5*unit,[
-    {x:mx,y:bounds.bottom+16*unit},{x:mx-85*unit,y:my},{x:mx+85*unit,y:my}
-  ],reserved);
-  diagram.title=title;
-  return diagram;
-}
-function overlapsGoalGuide(guide,runner,ball){
-  const at=camera.project(ball.x,ball.y,ball.z*RULES.heightScale+RULES.radius);
-  const r=ballPaintRadius(at.scale)+guide.unit;
-  const foot=camera.project(runner.x,runner.y),head=camera.project(runner.x,runner.y,32);
-  const span=11*foot.scale;
-  return guide.reserved.some(box=>
-    at.x+r>=box.left&&at.x-r<=box.right&&at.y+r>=box.top&&at.y-r<=box.bottom||
-    foot.x+span>=box.left&&foot.x-span<=box.right&&foot.y+span>=box.top&&head.y<=box.bottom);
+  return {origin,a,b,topA,topB,aim,wide,warning,aimLabel,unit,scale};
 }
 function panelText(text,x,y,size,ink,width){
   ctx.font='800 '+size+'px ClubInter,system-ui';ctx.textAlign='center';ctx.fillStyle=ink;
   ctx.fillText(text,x,y,width);
-}
-function drawGoalFrame(guide){
-  const {origin,a,b,topA,topB,aim,warning,unit}=guide;
-  ctx.save();ctx.lineWidth=1.5*unit;ctx.strokeStyle='#93f7ffd0';
-  ctx.setLineDash([3*unit,4*unit]);ctx.beginPath();
-  for(const post of [a,b]){
-    const dx=post.x-origin.x,dy=post.y-origin.y,r=guide.runner;
-    const t=r?clamp(((r.x-origin.x)*dx+(r.y-origin.y)*dy)/Math.max(1,dx*dx+dy*dy),0,1):0;
-    ctx.moveTo(origin.x+dx*t,origin.y+dy*t);ctx.lineTo(post.x,post.y);
-  }
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // Give a small goal a visible face against the grass and white markings.
-  ctx.fillStyle='#08283868';ctx.beginPath();
-  ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(topB.x,topB.y);ctx.lineTo(topA.x,topA.y);ctx.fill();
-  ctx.lineWidth=unit;ctx.strokeStyle='#c9fbff6b';ctx.beginPath();
-  for(let i=1;i<=2;i++){
-    ctx.moveTo(a.x+(b.x-a.x)*i/3,a.y+(b.y-a.y)*i/3);
-    ctx.lineTo(topA.x+(topB.x-topA.x)*i/3,topA.y+(topB.y-topA.y)*i/3);
-  }
-  ctx.moveTo((a.x+topA.x)/2,(a.y+topA.y)/2);ctx.lineTo((b.x+topB.x)/2,(b.y+topB.y)/2);ctx.stroke();
-  ctx.lineWidth=9*unit;ctx.strokeStyle='#072925f5';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-  ctx.lineWidth=2*unit;ctx.strokeStyle='#d7ffff';ctx.stroke();
-  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(topA.x,topA.y);ctx.lineTo(topB.x,topB.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-  for(const p of [a,b]){ctx.fillStyle='#072925';ctx.beginPath();ctx.arc(p.x,p.y,6*unit,0,Math.PI*2);ctx.fill();ctx.fillStyle='#d7ffff';ctx.beginPath();ctx.arc(p.x,p.y,3.5*unit,0,Math.PI*2);ctx.fill();}
-  if(aim){ctx.fillStyle='#072925';ctx.beginPath();ctx.arc(aim.x,aim.y,6.5*unit,0,Math.PI*2);ctx.fill();ctx.fillStyle=warning?'#ffbe62':'#46f7b1';ctx.beginPath();ctx.arc(aim.x,aim.y,4*unit,0,Math.PI*2);ctx.fill();}
-  ctx.restore();
-}
-function drawGoalAimGuide(guide){
-  if(!guide)return;
-  if(!guide.behind)drawGoalFrame(guide);
-  aimPanelRects.push(...guide.reserved);
-  const {wide,warning,aimLabel,unit,title}=guide;
-  if(!title)return;
-  ctx.save();
-  const {x,y,width}=title;
-  aimPanelRects.push({...title.rect,hard:true});
-  ctx.fillStyle='#081f33';ctx.fillRect(x-width/2,y-13*unit,width,18*unit);
-  const caption=wide||aimLabel==='HIGH'?'GOAL AIM · '+aimLabel:
-    aimLabel==='POST'||aimLabel==='CROSSBAR'||aimLabel.startsWith('IN OFF ')?aimLabel:'GOAL AIM';
-  panelText(caption,x,y,11*unit,warning?'#ffd087':'#a2fbff',width-8*unit);
-  ctx.restore();
 }
 // A local idle/120 Hz frame often repeats the exact same prospective kick.
 // Keep one result only; never quantise movement or aim to improve cache hits.
@@ -15106,78 +15103,6 @@ function loftPreview(p,target,power){
   }
   return {points,out:false};
 }
-// Teach the first pass on the same midfielder framed at kick-off.
-// On the wing, both the first defender and the marker must leave room.
-function drawOpenRunner(paintedPlayer,overlays){
-  const localShort=mode==='local'&&match.phase==='playing'&&match.restartGuard?.freeKick&&!match.pendingKick;
-  if(placedAim||drag&&!drag.header||(!localShort&&!canTapPass()))return;
-  const opening=match.setPiece==='Kick-off';
-  const restart=opening?6:match.restartGuard?.freeKick?.short;
-  const cross=restart==null&&canAimNextHeader()&&match.wingCross(match.owner);
-  if(restart==null&&!cross?.open)return;
-  const p=paintedPlayer(restart??cross.player.id),at=camera.project(p.x,p.y);
-  const u=W/camera.cssWidth,r=clamp(at.scale*10,11*u,20*u);
-  if(at.x<r+6*u||at.x>W-r-6*u||at.y<r||at.y>H-r)return;
-  // Store the painted position in CSS pixels for touch and map layout.
-  const x=at.x/u,y=at.y/u,reach=Math.max(22,r/u+7);
-  // A short display may have a message over the boots. In that case
-  // flank the shirt. Never put a suggestion through a button or the net.
-  const obstacles=opening?overlays:[...overlays,goalMouthBox(match.goalX(match.owner.team),0,u)];
-  const clear=cy=>cy>7&&cy<H/u-7&&!obstacles.some(b=>b.right>x-reach&&b.left<x+reach&&b.bottom>cy-7&&b.top<cy+7);
-  let cy=y;
-  const short=match.restartGuard?.freeKick?r/u+2:0;
-  if(short){
-    // A wall or another runner can be tight to the short receiver.
-    // Choose the first clear height alongside the same shirt.
-    const others=match.players.filter(q=>q.id!==p.id).map(q=>camera.project(q.x,q.y));
-    let best=-Infinity;
-    for(const level of [y,y-14*at.scale/u,y-23*at.scale/u,y+7,y-8*at.scale/u]){
-      if(!clear(level))continue;
-      let space=15;
-      for(const q of others){
-        const dx=Math.abs(q.x/u-x)-short,dy=level-clamp(level,(q.y-26*q.scale)/u,q.y/u);
-        space=Math.min(space,Math.hypot(dx,dy)-5*q.scale/u);
-      }
-      if(space>best){best=space;cy=level;}
-      if(space>=8)break;
-    }
-    if(best===-Infinity)return;
-  }else if(!clear(y)){
-    cy=y-16*at.scale/u;
-    if(!clear(cy))return;
-  }
-  lastPassMarker={owner:match.owner,possession:match.possessionSerial,id:p.id,cy,short,
-    left:x-reach,right:x+reach,top:Math.min(cy-7,y-26*at.scale/u-5),bottom:y+14};
-  ctx.save();ctx.translate(at.x,cy===y?at.y:cy*u);ctx.lineJoin='round';ctx.lineCap='round';
-  ctx.beginPath();
-  for(const d of [-1,1]){
-    ctx.moveTo(d*(r+4*u),-4*u);
-    ctx.lineTo(d*r,0);
-    ctx.lineTo(d*(r+4*u),4*u);
-  }
-  ctx.lineWidth=5*u;ctx.strokeStyle='#071e35';ctx.stroke();
-  ctx.lineWidth=2.5*u;ctx.strokeStyle='#caff59';ctx.stroke();
-  ctx.restore();
-}
-function drawLoftPreview(p,target,power){
-  const trace=loftPreview(p,target,power);
-  if(!trace)return;
-  const unit=W/canvas.getBoundingClientRect().width;
-  ctx.save();ctx.beginPath();ctx.lineWidth=2*unit;
-  ctx.strokeStyle=trace.out?'#ffd087':'#d2ff79';
-  ctx.setLineDash([5*unit,4*unit]);
-  for(const [index,b] of trace.points.entries()){
-    const q=camera.project(b.x,b.y,b.z*RULES.heightScale+RULES.radius);
-    if(index===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);
-  }
-  ctx.stroke();ctx.setLineDash([]);
-  const end=trace.points.at(-1),at=camera.project(end.x,end.y,end.z*RULES.heightScale);
-  if(at.x>=8*unit&&at.x<=W-8*unit&&at.y>=8*unit&&at.y<=H-8*unit){
-    ctx.fillStyle='#092434a6';ctx.beginPath();
-    ctx.ellipse(at.x,at.y,6*unit,4*unit,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-  }
-  ctx.restore();
-}
 function shotForecast(){
   if(match?.phase!=='playing'||!match.owner||match.pendingKick||drag)localForecastCache=null;
   if(match?.phase!=='playing')return null;
@@ -15197,131 +15122,30 @@ function shotForecast(){
   if(match.flight?.shot&&!match.owner)return traceShot(match.ball,match.goalX(match.flight.team),match.lastRestart);
   return null;
 }
-function drawShotForecast(prediction,showCaption=true){
-  // Retain numerical flight prediction for diagnostics, but clear aim graphics at contact.
-  if(!prediction||match?.flight?.shot&&!match.owner||mode==='local'&&!localShotInRange())return;
-  const unit=W/canvas.getBoundingClientRect().width,warning=!prediction.onTarget||prediction.marginal,color=warning?'#ffd087':'#8ef5ff';
-  ctx.save();ctx.strokeStyle=color;ctx.lineWidth=1.4*unit;ctx.setLineDash([5*unit,5*unit]);ctx.beginPath();
-  prediction.points.forEach((p,i)=>{const q=camera.project(p.x,p.y,p.z*RULES.heightScale+RULES.radius);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();ctx.setLineDash([]);
-  const c=prediction.woodwork||prediction.crossing;let markerVisible=false;
-  if(c&&!(cornerView()&&!prediction.onTarget&&!match.pendingKick&&!drag)){
-    const at=camera.project(c.x,c.y,c.z*RULES.heightScale+RULES.radius);
-    if(at.x>20*unit&&at.x<W-20*unit&&at.y>(match.penalties?44:85)*unit&&at.y<H-(match.penalties?12:35)*unit){
-      ctx.fillStyle='#102d28';ctx.beginPath();ctx.arc(at.x,at.y,8*unit,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle=color;ctx.lineWidth=2*unit;ctx.beginPath();ctx.arc(at.x,at.y,5*unit,0,Math.PI*2);ctx.stroke();
-      markerVisible=true;
-      const pad=10*unit;
-      aimPanelRects.push({left:at.x-pad,right:at.x+pad,top:at.y-pad,bottom:at.y+pad,hard:true});
-      if(showCaption){
-        const panel=placeAimPanel({x:at.x,y:at.y+25*unit},164*unit,13*unit,5*unit),{x,y}=panel;
-        aimPanelRects.push({...panel.rect,hard:true});
-        ctx.fillStyle='#081f33';ctx.fillRect(x-82*unit,y-13*unit,164*unit,18*unit);
-        panelText(prediction.label+' · IF CLEAR',x,y,11*unit,color,154*unit);
-      }
-    }
-  }
-  ctx.restore();return markerVisible;
+// Draw the gesture itself in screen space, after the players and lighting.
+// No targeting, trajectory prediction or randomness belongs in this path.
+function drawAimLine(from,to){
+  const unit=W/camera.cssWidth;
+  if(Math.hypot(to.x-from.x,to.y-from.y)<2*unit)return;
+  ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5*unit;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);ctx.stroke();ctx.restore();
 }
-// When a narrow screen has only a side lane left, keep both parts of
-// the caption readable instead of covering the shot or squeezing its text.
-function drawNarrowAim(anchor,action,caption,power,warning){
-  const u=W/camera.cssWidth,rows=action.split(' · '),outcome=caption.split(' · ');
-  const top=(rows.length*13+7)*u,bottom=(outcome.length*13+5)*u;
-  const panel=placeAimPanel(anchor,70*u,top,bottom);
-  if(panel.hard>0)return false;
-  const {x,y,rect}=panel;
-  aimPanelRects.push({...rect,hard:true});
-  ctx.fillStyle='#081f33';ctx.fillRect(rect.left,rect.top,70*u,top);
-  rows.forEach((text,i)=>panelText(text,x,rect.top+(13+i*13)*u,11*u,'#fff',64*u));
-  ctx.fillStyle='#c6ff55';ctx.fillRect(rect.left,y-3*u,70*u*power,2*u);
-  ctx.fillStyle='#112f41';ctx.fillRect(rect.left,y,70*u,bottom);
-  outcome.forEach((text,i)=>panelText(text,x,y+(13+i*13)*u,11*u,warning?'#ffd087':'#a2fbff',64*u));
-  return true;
-}
-function aimCardWidth(){
-  return camera.cssWidth<300?102:H*camera.cssWidth/W<275?118:132;
-}
-function playerAimLayout(p,withForecast,wide=false){
-  const unit=W/canvas.getBoundingClientRect().width,arrow=camera.project(p.x,p.y,28);
-  const half=Math.min(aimCardWidth()/2,withForecast?66:wide?63:46)*unit,bottom=(withForecast?26:8)*unit;
-  const top=arrow.y-2.4*arrow.scale-8*unit;
-  return placeAimPanel({x:arrow.x,y:top-bottom},half*2,15*unit,bottom);
-}
-
-// Reserve the displayed player tags, not just their triangles. Keep the
-// readout fixed next to the score unless the ball or a selection needs it.
-function drawKeyShotStrip(p,intent,prediction,caption){
-  const canvasBox=canvas.getBoundingClientRect(),u=W/canvasBox.width;
-  const score=$('#matchScoreboard').getBoundingClientRect(),direction=$('#attackDirection').getBoundingClientRect();
-  const stacked=canvasBox.width<420,solo=mode!=='local';
-  const normalWidth=stacked?(solo?aimCardWidth():124):244;
-  const width=Math.min(W-18*u,(intent.placed?(stacked?102:194):normalWidth)*u);
-  const row=(stacked?(solo&&width<130*u?19:21):24)*u,height=stacked?2*row:row;
-  const left=clamp((score.left-canvasBox.left)*u,9*u,W-width-9*u),right=W-width-9*u;
-  // A player in the left lane can force a wide strip to the right.
-  // Each side has its own clearance, regardless of the strip's shape.
-  const top=(score.width?score.bottom-canvasBox.top+5:78)*u;
-  const pauseBottom=$('#menuBtn').getBoundingClientRect().bottom;
-  const blocks=aimPanelObstacles(),gap=solo?0:4*u;
-  const clear=r=>!blocks.some(b=>b.hard&&r.left<b.right+gap&&r.right>b.left-gap&&r.top<b.bottom+gap&&r.bottom>b.top-gap);
-  let rect;
-  for(const x of stacked?[right,left]:[left,right]){
-    const directionEdge=(direction.right-canvasBox.left)*u;
-    const y=Math.max(top,(Math.max(x===left||x<directionEdge+3*u?direction.bottom:0,x===right?pauseBottom:0)-canvasBox.top+5)*u);
-    const r={left:x,right:x+width,top:y,bottom:y+height,hard:true};
-    if(clear(r)){rect=r;break;}
+function drawPlayerAim(p){
+  if(!p||view!=='match'||match.phase!=='playing'||match.pendingKick)return;
+  const origin=camera.project(p.x,p.y);
+  if(drag?.armed&&drag.player===p.id&&drag.possession===match.possessionSerial){
+    if(drag.screenDx||drag.screenDy)drawAimLine(origin,dragTip(drag,origin));
+    return;
   }
-  if(!rect){
-    const anchor={x:(stacked?right:left)+width/2,y:top};
-    const fallback=placeAimPanel(anchor,width,0,height);
-    if(solo&&fallback.hard>0&&drawNarrowAim(anchor,intent.controlLabel,caption,intent.power,!prediction.onTarget||prediction.marginal))return;
-    rect={...fallback.rect,hard:true};
-  }
-  aimPanelRects.push(rect);
-  const accent=CONTROL_MARKERS[p.team].color,split=rect.left+width*.47;
-  const cell=(text,a,b,y,fill,ink)=>{
-    ctx.fillStyle=fill;ctx.fillRect(a,y,b-a,row);
-    panelText(text,(a+b)/2,y+row/2+4*u,(width<130*u&&solo?11:11.5)*u,ink,b-a-7*u);
-  };
-  ctx.fillStyle=accent;ctx.fillRect(rect.left,rect.top,3*u,height);
-  cell(intent.controlLabel,rect.left+3*u,stacked?rect.right:split,rect.top,'#082233f5',solo?'#fff':accent);
-  if(solo){
-    ctx.fillStyle='#c6ff55';
-    ctx.fillRect(rect.left+3*u,rect.top+row-2*u,((stacked?rect.right:split)-rect.left-3*u)*intent.power,2*u);
-  }
-  const ready=intent.placed&&!match.pendingKick&&prediction.onTarget&&!prediction.marginal;
-  cell(caption,stacked?rect.left+3*u:split,rect.right,stacked?rect.top+row:rect.top,
-    ready?'#c6ff55':'#112f41ef',ready?'#081f33':prediction.onTarget&&!prediction.marginal?'#f3fcff':'#ffd087');
-}
-
-function drawPlayerAimHUD(p,intent,forecast){
-  const prediction=intent.shot?forecast:null,receiver=match.players[intent.target.receiverId];
-  const height=intent.shot&&Number.isFinite(intent.target.goalZ)?
-    placementLevel(prediction?.woodwork||prediction?.crossing,intent.target.goalZ*RULES.heightScale+RULES.radius):null;
-  // A low finish may still take a curved path. Name its crossing height
-  // once and use the second line to say whether it would fit in the net.
-  const outcome=height&&prediction?.onTarget&&!prediction.marginal?'ON TARGET':
-    prediction?.label==='HIGH'?'OVER BAR':prediction?.label;
-  const caption=prediction?outcome+' · IF CLEAR':receiver?'PASS TO #'+(receiver.slot+1):
-    intent.target.space?'INTO SPACE':null;
-  if(prediction&&intent.placed){
-    const cue=prediction.label==='HIGH'?'OVER BAR':!prediction.onTarget||prediction.marginal?
-      prediction.label:match.pendingKick?'SHOT LOCKED':'RELEASE C';
-    return drawKeyShotStrip(p,intent,prediction,cue);
-  }
-  if(prediction&&intent.controlLabel)return drawKeyShotStrip(p,intent,prediction,caption);
-  const panel=playerAimLayout(p,!!caption,!!height||!!intent.controlLabel),{x,y,unit}=panel;
-  const width=Math.min(panel.width-10*unit,(intent.controlLabel||height?116:72)*unit);
-  const action=intent.controlLabel||((intent.shot?'SHOT':intent.loft?'LOFT':'PASS')+(height?' 3D · '+height:' '+Math.round(intent.power*100)+'%'));
-  if(panel.hard>0&&caption&&mode!=='local'&&drawNarrowAim(panel,action,caption,intent.power,prediction&&(!prediction.onTarget||prediction.marginal)))return;
-  aimPanelRects.push({...panel.rect,hard:true});
-  ctx.fillStyle='#081f33';ctx.fillRect(x-width/2-5*unit,y-15*unit,width+10*unit,23*unit);
-  panelText(action,x,y-3*unit,11.5*unit,'#ffffff',width);
-  ctx.fillStyle='#425c71';ctx.fillRect(x-width/2,y+3*unit,width,3*unit);
-  ctx.fillStyle='#c6ff55';ctx.fillRect(x-width/2,y+3*unit,width*intent.power,3*unit);
-  if(caption){
-    ctx.fillStyle='#112f41';ctx.fillRect(x-panel.width/2,y+9*unit,panel.width,17*unit);
-    panelText(caption,x,y+21*unit,11*unit,!prediction||prediction.onTarget&&!prediction.marginal?'#a2fbff':'#ffd087',panel.width-7*unit);
+  // Only explicit keyboard aiming needs a cursor. Running and auto-pass
+  // controls never show where a kick might go.
+  if(drag||match.ball.owner!==p.id)return;
+  if(placingShot()){
+    const {y,height}=placedPoint();
+    const goal=match.goalX(p.team),window=goalAimWindow(p,true);
+    drawAimLine(origin,window?guidePoint(window,goal,y,height):camera.project(goal,y,height));
+  }else if(match.inShootout()&&match.penalties.turn===0&&match.penalties.stage==='aim'&&match.penalties.aimY!==FIELD.cy){
+    drawAimLine(origin,camera.project(match.penalties.goal,match.penalties.aimY));
   }
 }
 
@@ -15855,26 +15679,6 @@ function drawCornerMarkers(marks,lane){
   }
   ctx.restore();
 }
-function drawCornerRoute(lane){
-  const p=match.owner,plan=match.restartGuard.corner,runner=match.players[lane===3?plan.short:plan.targets[lane].runner];
-  const end=lane===3?runner:plan.targets[lane],u=W/camera.cssWidth;
-  ctx.save();
-  if(lane!==3)groundPath([[runner.x,runner.y],[end.x,end.y]],null,'#30efff',2*u/camera.zoom);
-  const len=Math.hypot(end.x-p.x,end.y-p.y),n=Math.ceil(crossTime(len)/CROSS_STEP);
-  const cross=lane!==3?cornerBall(p,end,len):null;
-  const start=camera.project(p.x,p.y),target=camera.project(end.x,end.y);
-  ctx.lineWidth=2*u;ctx.strokeStyle='#caff59';ctx.setLineDash([5*u,4*u]);
-  ctx.beginPath();ctx.moveTo(start.x,start.y);
-  if(cross){
-    for(let i=0;i<n;i++){
-      advanceFreeBall(cross,CROSS_STEP);
-      const q=camera.project(cross.x,cross.y,cross.z*RULES.heightScale+RULES.radius);
-      ctx.lineTo(q.x,q.y);
-    }
-  }else ctx.lineTo(target.x,target.y);
-  ctx.stroke();ctx.setLineDash([]);
-  ctx.beginPath();ctx.ellipse(target.x,target.y,11*u,7*u,0,0,Math.PI*2);ctx.stroke();ctx.restore();
-}
 // Four fixed directions suit the number keys and stay put when the
 // scoreboard changes width. Leave space for the controls at both ends.
 function fitRondoView(){
@@ -15948,18 +15752,9 @@ function renderRondo(shot){
   rondoPitch(ball,rigs);
   aimPanelRects=[];localTagRects=[];
   const unit=W/camera.cssWidth,feet=shot.players.map(p=>camera.project(p.x,p.y));
-  const chosen=match.available?(drag?rondoPointer(drag):rondoKeyTarget()):match.delivery?.to;
+  const chosen=match.available?(drag?-1:rondoKeyTarget()):match.delivery?.to;
   const target=match.stage==='reset'?-1:match.star;
   ctx.save();
-  if(match.available&&chosen>=0){
-    const p=match.owner,q=match.runners[chosen];
-    if(loftRequested())drawLoftPreview(p,q,.65);
-    else{
-      const a=feet[match.slot],b=feet[chosen];
-      ctx.lineWidth=2.5*unit;ctx.strokeStyle='#dbffff';ctx.setLineDash([6*unit,5*unit]);
-      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
-    }
-  }
   for(const [i,p] of shot.players.entries()){
     const f=feet[i],r=Math.max(10*unit,12*f.scale);
     const on=p.id===shot.ball.owner,marked=i===target;
@@ -15978,6 +15773,7 @@ function renderRondo(shot){
   ctx.restore();
   drawPitchActors(shot,ball,rigs);
   for(let i=0;i<4;i++)drawRondoBadge(i,feet[i],unit,i===chosen&&match.stage!=='reset',i===target);
+  if(match.available)drawPlayerAim(match.owner);
 }
 // A short phone can put the only outlet underneath the introduction.
 // Measure once for this restart, keep it through the wind-up, then use
@@ -16040,7 +15836,7 @@ function restingPicture(previous,shot){
           SETTLED_POSE.every(k=>p[k]===q[k]||Math.abs(p[k]-q[k])<1e-7);
       });
     if(still){
-      lastRadarRect=previous.radar;lastPassMarker=previous.pass;
+      lastRadarRect=previous.radar;
       restingRestart=previous;return true;
     }
   }
@@ -16085,7 +15881,7 @@ function kickPaint(arrived){
 function render(dt=0,automatic=false,started=null,arrived=null){
   const previous=restingRestart;
   restingRestart=null;
-  lastRadarRect=null;lastPassMarker=null;resizeView();updateDrag();
+  lastRadarRect=null;resizeView();updateDrag();
   const s=arrived!=null&&match?.freeKickDrill&&view==='match'?kickPaint(arrived):null;
   if(!s?.paint||match.stage!=='live'||freeKickView()){
     drawScene(dt,automatic,started,previous);
@@ -16199,98 +15995,28 @@ function drawScene(dt,automatic,started,previous){
   field(paintedBall,rigs);if(!shot)return;
   aimPanelRects=[];localTagRects=[];
   if(match?.mode==='drill'){saveTargetStrip();drawFinishingTarget();}
-  // Aim decoration follows the same displayed entities as markers. Intent and
-  // shot forecasts still use current simulation positions for an honest release.
   const paintedPlayer=id=>shot.players.find(p=>p.id===id)||match.players[id];
-  const keyboardPreview=localShotPreview()||soloShotPreview();
-  const forecast=shotForecast();let aimHUD=(keyboardPenaltyAim||keyboardPreview)&&match.owner?{player:paintedPlayer(match.owner.id),intent:keyboardPenaltyAim||keyboardPreview}:null;
   if(match?.phase==='restart'){
     if(match.restart.reason&&match.lastFoul)groundArc(match.lastFoul.x,match.lastFoul.y,14,0,Math.PI*2,'#ffce64');
     if(match.restart.offside)groundArc(match.restart.offside.x,match.restart.offside.y,12,0,Math.PI*2,'#ffce64');
     positionRestartNotice();
   }
-  if(drag?.armed&&match?.phase==='playing'){
-    const p=match.players[drag.player],painted=paintedPlayer(p.id),intent=pointerAim(drag),owned=match.ball.owner===p.id;
-    if(!match.cornerDrill&&intent.len>6&&intent.route==null){
-      const end=owned?(Number.isInteger(intent.target.receiverId)?paintedPlayer(intent.target.receiverId):intent.target):{x:painted.x+drag.dx,y:painted.y+drag.dy};
-      if(!owned||!intent.shot){
-        groundPath([[painted.x,painted.y],[end.x,end.y]],null,'#30efff',1.4);
-        if(owned&&intent.loft)drawLoftPreview(p,intent.target,intent.power);
-        const target=camera.project(end.x,end.y);
-        ctx.strokeStyle='#a4ffff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(target.x,target.y,7*target.scale,4*target.scale,0,0,Math.PI*2);ctx.stroke();
-      }
-      if(owned)aimHUD={player:painted,intent};
-    }
-  }
   const overlays=match?.mode==='drill'||match?.cornerDrill?[]:
     overlayObstacles(canChooseLoft()?paintedPlayer(match.owner.id):null,paintedBall);
-  if(match?.owner&&(match.setPiece==='Kick-off'||match.restartGuard?.freeKick||loftPossession!==null||keys.has('shift')))drawOpenRunner(paintedPlayer,overlays);
-  if(passTapActive(drag?.passTap)){
-    const target=paintedPlayer(drag.passTap.id),at=camera.project(target.x,target.y);
-    const u=W/camera.cssWidth,r=Math.max(11*u,8*at.scale);
-    ctx.beginPath();ctx.ellipse(at.x,at.y,r,r*.54,0,0,Math.PI*2);
-    ctx.lineWidth=4*u;ctx.strokeStyle='#071e35';ctx.stroke();
-    ctx.lineWidth=2*u;ctx.strokeStyle='#caff51';ctx.stroke();
-  }
-  if(!drag&&match?.phase==='playing'&&match.pendingKick&&!match.pendingKick.shot){
-    const k=match.pendingKick,p=paintedPlayer(k.player),r=paintedPlayer(k.target.receiverId);
-    const target=r?{...k.target,x:r.x,y:r.y}:k.target;
-    aimHUD={player:p,intent:{target,power:k.power,shot:false,loft:k.loft}};
-    ctx.save();ctx.globalAlpha=.7;
-    groundPath([[p.x,p.y],[target.x,target.y]],null,'#30efff',1.4);
-    if(k.loft&&!match.setPiece)drawLoftPreview(match.owner,match.players[k.target.receiverId]||k.target,k.power);
-    const at=camera.project(target.x,target.y);ctx.strokeStyle='#a4ffff';ctx.lineWidth=2;
-    ctx.beginPath();ctx.ellipse(at.x,at.y,7*at.scale,4*at.scale,0,0,Math.PI*2);ctx.stroke();ctx.restore();
-  }
-  if(match?.mode==='drill'&&view==='match'){
-    if(drillBackground)drillBackground.forecast=forecast;
-    drawFinishingAim(forecast);
-  }
-  // A deliberate stroke can carry the runner through the fixed miniature.
-  // Preserve its exact target. Draw it under the runner and ball on contact.
-  let goalDiagram;
-  if(drag?.guideOrigin&&holdingGoalView(drag)&&match.owner?.id===drag.player){
-    goalDiagram=goalAimDiagram(match.owner,aimHUD?.intent,forecast);
-    if(goalDiagram&&overlapsGoalGuide(goalDiagram,paintedPlayer(drag.player),paintedBall)){
-      drawGoalFrame(goalDiagram);
-      goalDiagram.behind=true;
-    }
-  }
+  if(match?.mode==='drill'&&view==='match')drawFinishingResult();
   const marks=cornerMarkers();
   const route=!marks.length?-1:drag?cornerPick(drag.last,true):
     hoverCorner>=0?hoverCorner:cornerButtons.indexOf(document.activeElement);
-  if(route>=0)drawCornerRoute(route);
   const sphere=drawPitchActors(shot,paintedBall,rigs);
   if(replaying)drawReplayGoal(camera.replayGoal,sphere);
   drawPitchLight();
+  if(mode!=='local'&&match?.phase==='playing')drawPlayerAim(paintedPlayer(match.active));
   if(match?.mode==='drill')return;
-  if(match?.cornerDrill){
-    if(marks.length)drawCornerMarkers(marks,route);
-    drawHeadTarget();
-    return;
-  }
-  const preMarked=mode==='local'&&cornerView()&&forecast?!!drawShotForecast(forecast,false):null;
-  // Reserve the score-side strip before placing the player labels.
-  // On short screens there may be no room below the group at all.
-  const cornerStrip=mode==='local'&&match?.restartGuard?.corner&&forecast&&aimHUD?.intent.controlLabel;
-  if(cornerStrip)drawPlayerAimHUD(aimHUD.player,aimHUD.intent,forecast);
   const protectedSpace=mode==='local'&&view==='match'&&match?.phase==='playing'
     ?drawLocalSelections(shot,paintedBall,overlays):null;
-  // Paint the path below text. The player panel already carries the forecast,
-  // so reserve the goal marker without repeating its caption over the keeper.
-  const markerVisible=preMarked??drawShotForecast(forecast,!aimHUD?.intent.shot);
-  // With keyboard placement, a visible crossing already shows the target.
-  if(mode==='local'&&keyboardPreview?.shot&&!markerVisible&&localShotInRange()){
-    drawGoalAimGuide(goalAimGuide(match.owner,keyboardPreview,forecast));
-  }
-  // The guide is a target. Its rays belong below the power and forecast text.
-  if(mode!=='local'&&match?.phase==='playing'&&match.owner){
-    const intent=drag?.armed&&match.ball.owner===drag.player?aimHUD?.intent||pointerAim(drag):keyboardPreview;
-    drawGoalAimGuide(goalAimGuide(match.owner,intent,forecast,false,goalDiagram));
-  }
-  if(aimHUD&&!cornerStrip)drawPlayerAimHUD(aimHUD.player,aimHUD.intent,forecast);
   if(marks.length)drawCornerMarkers(marks,route);
-  drawHeadTarget();
+  if(!drag)drawHeadTarget();
+  if(match?.cornerDrill)return;
   const keeperClock=keeperCountdown();
   if(keeperClock){
     const unit=W/canvas.getBoundingClientRect().width,at=camera.project(keeperClock.player.x,keeperClock.player.y,43);
@@ -16300,13 +16026,12 @@ function drawScene(dt,automatic,started,previous){
     aimPanelRects.push({...panel.rect,hard:true});
   }
   const blocks=controlEdgeObstacles(overlays);
-  if(lastPassMarker)blocks.push(lastPassMarker);
-  lastRadarRect=radar(shot,aimHUD?.intent,blocks);
+  lastRadarRect=radar(shot,blocks);
   if(lastRadarRect)blocks.push(lastRadarRect);
   if(protectedSpace)addCanvasObstacles(blocks,protectedSpace);
   drawControlledIndicators(shot,blocks);
   if(restingRestart){
-    restingRestart.radar=lastRadarRect;restingRestart.pass=lastPassMarker;
+    restingRestart.radar=lastRadarRect;
   }
   if(match?.phase==='goal')drawGoalNotice();
 

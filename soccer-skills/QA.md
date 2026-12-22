@@ -1,8 +1,8 @@
 # Football QA coverage and remaining gaps
 
-## Current local build · 21 December 2026
+## Aiming and flight · 22 December 2026
 
-The [refinement report](REFINEMENT_REPORT.md) and [development log](../DEVELOPMENT_LOG.md) cover the current local game. The November results and production link below describe an older release. This pass did not publish a site.
+[Current controls and flight rules](RULES.md#open-play-and-controls--22-december-2026) describe how to vary power and height. The [refinement report](REFINEMENT_REPORT.md) and [development log](../DEVELOPMENT_LOG.md) describe earlier releases. Older test records below refer to the previous targeting system.
 
 Run the following from the repository root with the project dependencies installed.
 
@@ -16,17 +16,21 @@ Run the following from the repository root with the project dependencies install
 
 The browser command also accepts `SOCCER_CHROMIUM_PATH`, `SOCCER_FIREFOX_PATH` and `SOCCER_WEBKIT_PATH` for installed compatible executables. It uses fresh contexts. The automated touch checks are emulated. For a physical phone, try a whole match with a rotation, drag, cancelled tap and two-finger loft.
 
+In Cup and Practice, hold a drag from the carrier to a teammate, open grass and the net. Check for a single straight white stroke with rounded ends. Its tip should stay under the pointer even as the receiver moves. Check for unwanted labels, receiver arrows, power bars, forecast paths and extra goal frames. On cancellation, turnover, release and rotation the old line must disappear. To save the browser test’s pass and shot screenshots, set `SOCCER_AIM_SCREENSHOTS` to a directory.
+
+Compare strokes of the same length at shallow and steep angles. On a shirt, compare boots, waist and head. In a side view, move the end of a short stroke above the line toward the middle of the net. Watch the flight from the side and in portrait. Repeat soft and hard kicks and compare their spread across attempts. Check that a placed shot dips to the chosen height. A render or a pause must leave the launch unchanged.
+
 Check the opening pass in both orientations. Watch the space between the ball and its shadow grow, then shrink. The receiver should take a thigh touch and be able to pass again immediately. Compare a driven pass with Loft over the same marker. Repeat with both local players, both halves, Rondo, a short corner, a free kick, a goal kick and a pass into space. A ball still rising through a player's torso should be stopped. A player a stride to one side should miss it.
 
 Try a close block with a defender facing away from an incoming shot. Repeat with a pass through the same gap and a short pass to a teammate. The ball should meet the defender above the grass, stay visible as it comes down and move round the foot on a turn. Pass again immediately, then repeat after a short dribble. Check a replay of a goal on the break for a continuous path from boot to block to the next kick. A free kick that hits the jumping wall should still rebound.
 
-For a quick shot, compare Space, G and L, a computer strike and a penalty. Include a strike at the foot of a post, a chip and a placed finish. Check whether the ball visibly rises above the shadow. Compare the preview with the whole-ball crossing using complete frame steps through the wind-up. Stopping the clock exactly at boot contact removes part of the first frame of real flight. Verify the shot can be caught, blocked and parried and that subsequent passes and headers follow their own trajectories.
+For a quick shot, compare Space, G and L, a computer strike and a penalty. Include a strike at the foot of a post, a chip and a placed finish. Check whether the ball visibly rises above the shadow. Compare the selected point with the whole-ball crossing using complete frame steps through the wind-up. Stopping the clock exactly at boot contact removes part of the first frame of real flight. Verify the shot can be caught, blocked and parried and that subsequent passes and headers follow their own trajectories.
 
 In open space near goal, aim at the grass with a drag. Repeat with C and the direction away from goal. Look for separation from the shadow and a dip back down at the line. Move the target up a little at a time. The flight should rise smoothly without an early bounce. Compare 30, 60 and 120 Hz, then try aiming high a stride out. The forecast should show the limited height the ball can actually reach. Check a defender can stop a low finish and a keeper can catch it and distribute normally.
 
 On a slow display watch the first three Finishing kicks, including the fast close-range attempt. Look for separate visible positions in flight and verify that power, the target and points agree with normal speed. Resize during a kick. Confirm no old pitch is visible after a new attempt, a context restoration or leaving and returning. In shootouts check a keeper can still move during flight.
 
-During the Cup test, check Regular on a fresh launch, all three lengths, switching ends, the marked opening pass, Loft, pause and the local clock. In the Corners drill check five attackers, seven outfield defenders and the keeper in view. Confirm the separate first three runs have individual markers. Play through a headed goal and a layoff. Test a real match corner too, including the short option, a defensive clearance and a second ball.
+During the Cup test, check Regular on a fresh launch, all three lengths, switching ends, a tap on the opening midfielder, Loft, pause and the local clock. In the Corners drill check five attackers, seven outfield defenders and the keeper in view. Confirm the separate first three runs have individual markers. Play through a headed goal and a layoff. Test a real match corner too, including the short option, a defensive clearance and a second ball.
 
 In midfield, compare passing straight to the striker as soon as the first touch settles and waiting another half second. Watch the extra midfielders screen different forward runs and leave the pressing pair free. Check an early pass, a blocked central ball and a loft over a closing opponent. Change ends, control a defender, then try the same pass in local play. Look for sliding feet when two players cross, or a camera lurch when a receiver stops.
 
@@ -36,7 +40,7 @@ On both touchlines, check that one player comes short and the thrower stays on t
 
 For free kicks, compare central shooting range, wide service, a short indirect kick and a restart near the taker’s own goal. Test both flanks and both halves. Check for a short teammate, a wall covering the near side on a central kick, a keeper offset towards the other side and at least three onside pairs in the area. On a deep restart the team should spread out. On an indirect near the six-yard box, check that any defender within the restart distance is on the goal line between the posts. Cycle across the outfield defenders, move one and check their teammates hold. Confirm the referee still enforces the distance, second touch and offside at contact.
 
-During a free kick, look for both lime arrows and the short teammate from the first playable frame. Check that the ball, wall, three marked runners and both posts are clear for attacking kicks. Tap the shirt or either arrow in solo play. Try dragging onto the shirt, pointing at another player or either post, cancelling, pausing, rotating and resuming. E, F and K should all play short for the taker. Check the taker moves into onside support after receipt, goalkeepers stay back, and a pass through the wall can be intercepted. Watch for an abrupt pan as the camera returns to the player on the ball.
+During a free kick, find the short teammate from the first playable frame. Check that the ball, wall, three marked runners and both posts are clear for attacking kicks. Tap the shirt in solo play. Try dragging onto the shirt, pointing at another player or either post, cancelling, pausing, rotating and resuming. E, F and K should all play short for the taker. Check the taker moves into onside support after receipt, goalkeepers stay back, and a pass through the wall can be intercepted. Watch for an abrupt pan as the camera returns to the player on the ball.
 
 Watch the streak behind a quick pass, a loft, a low dipping finish and a high corner. Compare it with the ball's last movement above the shadow. It should climb on the way up and drop on the way down, fade towards its end and stay short near the goal. On a header, it should start again from the forehead and follow the new direction. Pause in flight and repeat in a goal replay. Check both orientations at small and large sizes. Verify the centre of the ball and the crossing point are unchanged.
 
@@ -245,13 +249,14 @@ done
 - Compare team and period reversals at 30, 60 and 120 Hz. Include the reaction delay, limits on speed, near post, wide, clean catch, high parry, blocked shot, advantage, goal, restart and shootout. Check first touch and replay timing against the actual point of contact.
 - Compare flight and contact with Assisted and Standard using identical strikes. Check the existing local keeper movement, practice, finishing targets and shootout commitments separately.
 
-### Precise keyboard shots and goal-face flight · 14 December 2026
+### Precise keyboard shots and goal-face flight · 22 December 2026
 
-- In open play with an outfield player in Practice or the Cup, hold C without a direction. Check the arrows in the aiming strip and in the pause instructions at each end. Repeat after rotating the screen. Verify that Space still works without C and a directional Space shot can be taken on the run.
+- In open play with an outfield player in Practice or the Cup, hold C without a direction. Check the white line and the aiming directions in the pause instructions at each end. Repeat after rotating the screen. Verify that Space still works without C and a directional Space shot can be taken on the run.
 - Hold C, then aim across goal using WASD or arrows. Stop adjusting that axis and press toward the other end to raise the shot. Use the opposite direction to lower it. In each half check that the player plants their feet while defenders and the clock continue. Release C near a post. Try a quick Space shot and an E pass while holding C. A key repeat or late release must never add a second kick.
-- Make a wide shot and a high shot, then back off each warning and release at the lime cue. Check the actual crossing against the preview with an unobstructed lane at 30, 60 and 120 Hz refresh. Try a shot directly beside a post where the ball cannot climb to the bar. Exact contact with the bar or a post fails the clearance check. Check a direct goal-face drag from both ends too.
+- Aim wide or high. Move the tip back inside the frame and release C. Check the crossing against the selected point with an unobstructed lane at 30, 60 and 120 Hz. Repeat with a marker and keeper in the way.
+
 - Lose the ball, leave the window, pause, resize, switch to a touch drag or return to the menu while aiming. Releasing C afterwards must do nothing. Check C at a central direct free kick in Cup, Practice and the Free kicks drill. It should leave other restarts, keepers, shootouts, other drills and shared-keyboard games alone. Check Ctrl+C and Command+C.
-- At 320×240 and in narrow portrait check that the release cue, ball, aim marker and small net remain separate. Compare one high and one low shot at the same width. The preview should change height immediately and stay locked through the strike.
+- At 320×240 and in narrow portrait, compare one high and one low shot at the same width. The white line should respond immediately to changes of height and disappear on release.
 
 ### Half-time and result reports · 14 December 2026
 
@@ -473,15 +478,15 @@ In a solo match try 1–4, the number pad, tabbing from Pause to the buttons, an
 
 ### Loft from the wing
 
-1. In Practice or Cup carry the ball wide of the penalty area. Arm Loft on touch or hold Shift. When there is a clear start to the cross and the suggested runner has space in the box, look for a pair of lime arrows at their boots. Check both ends and rotate a phone. A defender close to either end of the delivery can close the opportunity.
-2. Tap the net to choose a heading target and tap the runner. Repeat at the same positions with E. Compare the incoming power, runner and aim. Tap a different player to switch the recipient. A hard drag should still use your own power. Retest with an ordinary ground tap.
-3. Cancel, pause, switch possession and try a corner. The arrows should clear. Do not expect every marked player to win the ball. Repeat with a defender covering the runner and compare first touches at different distances.
+1. In Practice or Cup, carry the ball wide of the penalty area. Arm Loft on touch or hold Shift. The runner should be visible without extra arrows or a predicted path.
+2. Tap the net to choose a heading target and tap the runner. Repeat from the same positions with E. Compare the receiver, power and aim. Tap a different player to switch recipients. A drag should still use your chosen strength.
+3. Cancel, pause, switch possession and try a corner. The line should clear. Repeat with a defender covering the runner and compare first touches at different distances.
 
-### Tapping the suggested player
+### Tapping a player
 
-- At your kick-off in Cup and Practice, tap either lime arrow by the midfielder or tap the shirt. E should use that same player. Try another teammate, a drag and cancelling the gesture.
-- Check the same arrows in open play with Loft armed on the wing. Aim the header by tapping the net first. Tap the outer edge of an arrow. Verify the chosen teammate and header direction. Pause, lose possession, switch Loft off or move a defender underneath the pointer. An old cue must have no effect.
-- Check both playing directions. The map should leave the marked player clear. A bottom message on a short landscape display can move the arrows up beside the shirt. In Local, check F and K still work without the extra suggestion.
+- At kick-off in Cup and Practice, tap the midfielder’s shirt. Compare a tap on another teammate, E, a drag and a cancelled gesture.
+- In open play, switch Loft on and tap the net. Tap a runner’s shirt to cross. Verify the chosen teammate and heading direction. Pause, lose possession or switch Loft off. Check for stale input.
+- Try both playing directions. The map should leave the shirts clear. In Local, check that F and K still pass and the players’ labels stay clear of the scoreboard.
 
 ### Passing near the pitch map
 
@@ -926,7 +931,7 @@ In practice, switch from Passing to Finishing to Corners at 844×390. The first 
 
 ### Second thumb and the first step after a corner · 21 December 2026
 
-Start Practice with touch in landscape and portrait. Pass from kick-off. With the new carrier, drag to a visible teammate and hold there while tapping Loft with a second thumb. The name on the pass should follow that player. Lift both fingers. Check the receiver and the four available header choices while the ball rises. On a second attempt, keep the first finger down and move clearly to a different target. The choice should follow. Cancelling or losing possession must clear the first choice.
+Start Practice with touch in landscape and portrait. Pass from kick-off. With the new carrier, drag to a visible teammate and hold there while tapping Loft with a second thumb. The white line should stay under your first finger while the pass tracks the receiver. Lift both fingers. Check the receiver and the four available header choices while the ball rises. On a second attempt, keep the first finger down and move clearly to a different target. The choice should follow. Cancelling or losing possession must clear the first choice.
 
 At a landscape corner, try the short option before trying a far-post cross. Watch the move from the flag toward open play, particularly when defending the left goal. The first turn should be gradual and the ball should remain visible. Check that a saved or clearing header can still lead to another attack, and try rotating and pausing at setup.
 

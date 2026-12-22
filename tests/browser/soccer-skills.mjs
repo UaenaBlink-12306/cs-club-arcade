@@ -247,30 +247,57 @@ async function checkCupLevel(page, width, height) {
   return level
 }
 
-// Exercise the target beside the boots, where a thumb can miss a
-// small shirt. Leave the desktop on the original keyboard path.
+// Tap the shirt directly. Neither the pitch nor the map should suggest
+// a receiver. Leave the desktop on the keyboard path.
+// Read the finished canvas, including camera projection, CSS scaling and
+// any painting after the gesture. Sample the interior of the stroke.
+async function checkWhiteLine(page, scene) {
+  await page.waitForFunction(() => {
+    if (!drag?.armed || !match.owner) return false
+    const at = camera.project(match.owner.x, match.owner.y)
+    const sx = canvas.width / W, sy = canvas.height / H
+    const sample = document.createElement('canvas')
+    sample.width = canvas.width
+    sample.height = canvas.height
+    const read = sample.getContext('2d', { willReadFrequently: true })
+    read.drawImage(canvas, 0, 0)
+    for (let i = 2; i <= 9; i++) {
+      const x = Math.floor((at.x + (drag.last.x - at.x) * i / 10) * sx)
+      const y = Math.floor((at.y + (drag.last.y - at.y) * i / 10) * sy)
+      const pixels = read.getImageData(x - 1, y - 1, 3, 3).data
+      let white = false
+      for (let j = 0; j < pixels.length; j += 4) {
+        if (Math.min(pixels[j], pixels[j + 1], pixels[j + 2]) >= 247) white = true
+      }
+      if (!white) return false
+    }
+    return aimPanelRects.length === 0
+  }, null, { timeout: 4000 })
+  if (process.env.SOCCER_AIM_SCREENSHOTS) {
+    const { width, height } = page.viewportSize()
+    await page.screenshot({ path: `${process.env.SOCCER_AIM_SCREENSHOTS}/${scene}-${width}x${height}.png` })
+  }
+}
+
 async function checkFirstPass(page, width) {
-  await page.waitForFunction(() => match?.setPiece === 'Kick-off' && lastPassMarker)
-  const cue = await page.evaluate(side => {
-    const mark = lastPassMarker
-    const rect = canvas.getBoundingClientRect()
-    const x = rect.left + (mark.left + mark.right) / 2 + side * 18
-    const y = rect.top + mark.cy
+  await page.waitForFunction(() => match?.setPiece === 'Kick-off' && camera.ready)
+  const cue = await page.evaluate(() => {
+    const p = match.players[6], shirt = camera.project(p.x, p.y, 14)
+    const rect = canvas.getBoundingClientRect(), unit = rect.width / W
+    const x = rect.left + shirt.x * unit, y = rect.top + shirt.y * unit
     const map = lastRadarRect
     return {
-      id: mark.id,
+      id: p.id,
       onPitch: document.elementFromPoint(x, y) === canvas,
-      clear: !map || map.right <= mark.left || map.left >= mark.right ||
-        map.bottom <= mark.top || map.top >= mark.bottom,
+      clear: !map || x < map.left || x > map.right || y < map.top || y > map.bottom,
       x, y,
     }
-  }, width === 390 ? -1 : 1)
-  assert.equal(cue.id, 6)
-  assert.ok(cue.onPitch && cue.clear, 'the opening pass must be reachable beside the player')
+  })
+  assert.ok(cue.onPitch && cue.clear, 'the midfielder must be reachable by tapping the shirt')
   if (width < 900) await page.touchscreen.tap(cue.x, cue.y)
   else await page.keyboard.press('e')
   await page.waitForFunction(id => match.passes[0] === 1 && match.minute > 0 &&
-    match.report.completed[0] === 1 && match.owner?.id === id && !lastPassMarker, cue.id)
+    match.report.completed[0] === 1 && match.owner?.id === id, cue.id)
 }
 
 async function checkCornerShape(page) {
@@ -458,7 +485,7 @@ async function checkCup(browser, url, width, height, reduced, play) {
   }
 }
 
-// A real saved kick-off changes the team and the text on the shot strip.
+// A saved kick-off changes the active team without predicting their next shot.
 // Test the rendered badges in the canvas coordinate space at both pixel ratios.
 async function checkLocalTurn(page, duration) {
   await page.locator('[data-go=multi]').click()
@@ -495,7 +522,7 @@ async function checkLocalTurn(page, duration) {
   await page.locator('#kickoffCue').waitFor()
   assert.equal(await page.evaluate(() => match.halfSeconds), 120)
   async function check(team) {
-    await page.waitForFunction(team => match.owner?.team === team && aimPanelRects.length > 0, team)
+    await page.waitForFunction(team => match.owner?.team === team && localTagRects.length > 0, team)
     const result = await page.evaluate(async () => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       const clear = (a, b) => a.right <= b.left || a.left >= b.right || a.top >= b.bottom || a.bottom <= b.top
@@ -512,12 +539,12 @@ async function checkLocalTurn(page, duration) {
         label: localShotPreview()?.controlLabel,
         panels: aimPanelRects.length,
         hasTag: localTagRects.length > 0,
-        clear: aimPanelRects.every(rect => [...localTagRects, ...overlays].every(block => clear(rect, block))),
+        clear: localTagRects.every(rect => overlays.every(block => clear(rect, block))),
       }
     })
     assert.match(result.label, team ? /^P2 L · / : /^P1 G · /)
-    assert.equal(result.panels, 1, 'a distant shot should use one strip without a second goal')
-    assert.ok(result.hasTag && result.clear, 'the placement strip covered the score or a player badge')
+    assert.equal(result.panels, 0, 'local control must not display shot advice')
+    assert.ok(result.hasTag && result.clear, 'a player badge covered the score or pause control')
   }
   await check(0)
   await page.keyboard.press('g')
@@ -729,6 +756,7 @@ async function checkShootout(page) {
     const action = pointerAim(drag)
     return { height: action.target.goalZ, guide: Boolean(goalAimGuide(match.owner, action)) }
   })
+  await checkWhiteLine(page, 'goal')
   const shot = await aim()
   assert.ok(Math.abs(shot.height - 43) < 4, 'a high drag should aim near the crossbar')
   assert.equal(shot.guide, false, 'do not duplicate the visible goal')
@@ -770,6 +798,7 @@ async function checkTwoFingerPass(browser, url, width, height) {
     await page.locator('[data-go=practice]').tap()
     await page.waitForFunction(() => view === 'match' && match?.setPiece === 'Kick-off')
     await hold(6)
+    await checkWhiteLine(page, 'pass')
     await touch('touchEnd')
     await page.waitForFunction(() => match.owner?.id === 6 && match.passes[0] === 1)
     const loft = page.locator('#loftToggle')

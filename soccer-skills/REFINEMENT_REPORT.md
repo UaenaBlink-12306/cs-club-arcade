@@ -52,7 +52,7 @@ Completed **60 iterations** including 12 whole-game reviews. The 24-hour window 
 
 **Try a variation in a match.** Set **Header** to **Far post** and play **1 Near** to head back across the keeper. The turquoise bars show the gap between each runner and their marker. If another run has more space, try changing the delivery while keeping the same target.
 
-**Try an open-play cross.** In Cup or Practice, take the ball down the wing. With the goal in view, tap **Loft**, tap a spot on the net and check for **Aim set**. Lime arrows mark a suggested runner when there is space. Tap an arrow or a shirt to cross with strength matched to distance. Drag to control the strength yourself. With a mouse and keyboard, hold Shift while clicking the net and keep holding it as you press E for the suggested runner. Moving or late contact affects the outcome.
+**Try an open-play cross.** In Cup or Practice, take the ball down the wing. With the goal in view, tap **Loft**, tap a spot on the net and check for **Aim set**. Tap a shirt to cross with strength matched to distance. Drag to control the strength yourself. With a mouse and keyboard, hold Shift while clicking the net and keep holding it as you press E to cross. Moving or late contact affects the outcome.
 
 | Keyboard action | Solo | Local P1 | Local P2 |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Use movement keys across the visible goal to choose a side. Toward goal adds hei
 
 ## A complete game and a reason to come back
 
-- At kick-off, tap the lime arrows beside your midfielder or press E. In open play, tap any available teammate to pass, or hold and drag. Hold C to place a solo shot. The camera keeps the goal steady during an aiming gesture. A larger ball outline, selection markers and an optional pitch map help track play on a phone.
+- At kick-off, tap your midfielder or press E. In open play, tap any available teammate or hold and drag. The white line follows your drag. Aim at the boots for a lower pass or the head for a lob. Longer drags give more power and more variation in flight. Hold C to place a solo shot. The camera keeps the goal steady during an aiming gesture. A larger ball outline, selection markers and an optional pitch map help track play on a phone.
 - One defender closes down and another covers a passing lane. Runners time their breaks to stay onside. Keepers react to the ball in flight. They can gather, tip over or push a shot back into play. High balls bring two players up for a contest. Replays show the actual touch.
 - Cup play offers Assisted, Standard or Expert difficulty. Pick one of 32 countries and play three knockout rounds in a seeded eight-team draw. The team ratings on the selector are descriptive. They do not change player abilities. Results preserve penalty scores. Half-time and full-time reports cover scoring, shots, possession, saves and passes.
 - A quarterfinal or semifinal win saves the next fixture for that country on this device. Reload, choose **Resume Cup**, then **Continue Cup**. A new quarterfinal only replaces the old run when you win it. There is no mid-match save. Blocked storage leaves the current tournament playable.
