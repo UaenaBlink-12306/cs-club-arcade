@@ -8,7 +8,8 @@
     "test": "node --test --test-isolation=none tests/*.test.mjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:soccer-browser": "node tests/browser/soccer-skills.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
@@ -28,6 +29,7 @@
     "eslint-plugin-react-hooks": "latest",
     "eslint-plugin-react-refresh": "latest",
     "globals": "latest",
+    "playwright": "1.62.1",
     "typescript-eslint": "latest"
   }
 }
